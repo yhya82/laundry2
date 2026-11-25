@@ -171,8 +171,9 @@ class SubscriptionRenewalAndEditTest extends TestCase
             ->assertSee('renewal unavailable')
             ->assertDontSee("'renew-cycle-{$subscription->id}'", false);
 
+        // The Terminal stops it earlier: the "owes" card replaces every choice.
         Livewire::test('laundry-terminal', ['customerId' => $subscription->customer_id])
-            ->assertSee('renewal unavailable')
+            ->assertSee('data-outstanding-balance', false)
             ->assertDontSee('renew-cycle-choice-'.$subscription->id, false);
 
         // Once the cycle is paid, Renew is offered again.

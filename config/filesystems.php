@@ -28,6 +28,14 @@ return [
     |
     */
 
+    /*
+    | Where uploaded media (clothing item photos, the branding logo) live.
+    | S3 when a bucket is configured; otherwise the app's own public disk,
+    | so uploads still work on a machine without S3 (see App\Support\MediaStorage).
+    | Set MEDIA_DISK to force one.
+    */
+    'media_disk' => env('MEDIA_DISK', env('AWS_BUCKET') ? 's3' : 'public'),
+
     'disks' => [
 
         'local' => [

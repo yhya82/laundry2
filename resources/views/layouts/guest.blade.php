@@ -8,9 +8,13 @@
         <title>{{ config('app.name', 'Laundry Manager') }}</title>
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+        @livewireStyles
     </head>
     <body class="font-sans text-ink antialiased bg-bg">
-        <div class="min-h-screen flex flex-col items-center justify-center px-4">
+        {{-- Anchored near the top (not vertically centred), so an error message
+             appearing above the form makes the card grow DOWNWARD instead of
+             shifting the logo and fields up the page. --}}
+        <div class="min-h-screen flex flex-col items-center justify-start px-4 pt-[10vh] sm:pt-[14vh] pb-12">
             <div class="w-full max-w-sm">
                 <div class="flex flex-col items-center gap-2 mb-8">
                     @if ($logoUrl = \App\Support\MediaUrl::temporary(\App\Models\Setting::get('branding.logo_path')))
@@ -29,5 +33,11 @@
                 </div>
             </div>
         </div>
+
+        {{-- Alpine ships with Livewire (see resources/js/app.js), so guest pages
+             need these too -- without them nothing interactive works here:
+             the password show/hide eye, the live password checklist on the
+             reset and "Choose a new password" screens, x-cloak. --}}
+        @livewireScripts
     </body>
 </html>

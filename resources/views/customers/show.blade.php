@@ -276,9 +276,11 @@
                 
                 <div class="flex flex-col gap-1.5">
 
-                        {{-- New Subscription: independent of outstanding balance --}}
+                        {{-- New Subscription: not while the customer owes anything
+                             (SubscriptionCreationService refuses it too). The
+                             "Settle Outstanding Balance" action below covers that case. --}}
                         @can('subscriptions.manage')
-                       @if ($customer->customer_type === 'subscription')
+                       @if ($customer->customer_type === 'subscription' && ! $hasOutstandingBalance)
                     <button
                          type="button"
                          @click="$dispatch('open-panel', 'new-subscription')"

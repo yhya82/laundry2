@@ -113,7 +113,7 @@
                             <tr class="border-t border-line hover:bg-surface-2">
                                 <td class="px-4 py-3">
                                     <div class="flex items-center gap-2.5">
-                                        <div class="w-8 h-8 rounded-lg bg-surface-2 flex-none overflow-hidden flex items-center justify-center">
+                                        <div class="w-10 h-10 rounded-lg bg-surface-2 ring-1 ring-line flex-none overflow-hidden flex items-center justify-center">
                                             @if ($itemImageUrl = \App\Support\MediaUrl::temporary($item->image_path))
                                                 <img src="{{ $itemImageUrl }}" alt="" class="w-full h-full object-cover">
                                             @else
@@ -152,7 +152,7 @@
                     <div class="bg-surface border border-line rounded-2xl p-4">
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-2.5">
-                                <div class="w-8 h-8 rounded-lg bg-surface-2 flex-none overflow-hidden flex items-center justify-center">
+                                <div class="w-10 h-10 rounded-lg bg-surface-2 ring-1 ring-line flex-none overflow-hidden flex items-center justify-center">
                                     @if ($itemImageUrl = \App\Support\MediaUrl::temporary($item->image_path))
                                         <img src="{{ $itemImageUrl }}" alt="" class="w-full h-full object-cover">
                                     @else
@@ -253,8 +253,7 @@
                     </div>
                     <div>
                         <x-input-label for="item_image" value="Photo (optional)" />
-                        <input id="item_image" name="image" type="file" accept="image/*" class="block w-full text-sm text-ink-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-accent-soft file:text-accent-ink file:text-xs file:font-semibold">
-                        <x-input-error :messages="$errors->get('image')" class="mt-1.5" />
+                        <x-photo-input id="item_image" :messages="old('editing_item_id') ? [] : $errors->get('image')" />
                     </div>
                     <div class="flex items-center gap-3">
                         <x-primary-button>Add item</x-primary-button>
@@ -276,12 +275,9 @@
                     </div>
                     <div>
                         <x-input-label for="item_edit_image_{{ $item->id }}" value="Photo (optional)" />
-                        @if ($itemImageUrl = \App\Support\MediaUrl::temporary($item->image_path))
-                            <img src="{{ $itemImageUrl }}" alt="" class="w-16 h-16 rounded-lg object-cover mb-2">
-                        @endif
-                        <input id="item_edit_image_{{ $item->id }}" name="image" type="file" accept="image/*" class="block w-full text-sm text-ink-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-accent-soft file:text-accent-ink file:text-xs file:font-semibold">
-                        <p class="text-xs text-ink-faint mt-1">Leave blank to keep the current photo.</p>
-                        <x-input-error :messages="$errors->get('image')" class="mt-1.5" />
+                        <x-photo-input id="item_edit_image_{{ $item->id }}"
+                            :current="\App\Support\MediaUrl::temporary($item->image_path)"
+                            :messages="old('editing_item_id') == $item->id ? $errors->get('image') : []" />
                     </div>
                     <div class="flex items-center gap-3">
                         <x-primary-button>Save changes</x-primary-button>

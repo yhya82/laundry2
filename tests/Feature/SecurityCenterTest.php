@@ -194,7 +194,7 @@ class SecurityCenterTest extends TestCase
 
         $this->from('/login')->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope'])
             ->assertSessionHasErrors(['login' => 'Incorrect email or password.'])
-            ->assertSessionHasErrors(['login_hint' => '4 attempts left before this account is locked for 15 minutes.']);
+            ->assertSessionHasErrors(['login_hint' => '4 attempts left before a 15-minute lock.']);
 
         $this->assertGuest();
         $this->assertDatabaseHas('login_events', [
@@ -226,7 +226,7 @@ class SecurityCenterTest extends TestCase
         $this->security('lockout_minutes', '10');
         User::factory()->create(['email' => 'awa@laundry.test']);
 
-        $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-1'])->assertSessionHasErrors(['login_hint' => '2 attempts left before this account is locked for 10 minutes.']);
+        $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-1'])->assertSessionHasErrors(['login_hint' => '2 attempts left before a 10-minute lock.']);
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-2']);
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-3'])
             ->assertSessionHasErrors(['login' => 'Too many failed attempts.', 'login_hint' => 'This account is locked. Try again in 10 minutes.']);
@@ -274,6 +274,33 @@ class SecurityCenterTest extends TestCase
         $this->withCookies([config('session.cookie') => 'other-id', RecordAuthenticationEvents::SIGNED_IN_COOKIE => '1'])
             ->get('/login')
             ->assertSee('You were signed out after 120 minutes of inactivity.');
+    }
+
+    public function test_login_errors_outline_the_fields_and_put_the_cursor_where_it_is_needed(): void
+    {
+        User::factory()->create(['email' => 'awa@laundry.test']);
+        $input = fn (string $html, string $id) => preg_match('/<input[^>]*id="'.$id.'"[^>]*>/', $html, $m) ? $m[0] : '';
+
+        // Wrong password: both outlined, cursor in the password field.
+        $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'wrong']);
+        $html = $this->get('/login')->getContent();
+        $this->assertStringContainsString('aria-invalid="true"', $input($html, 'email'));
+        $this->assertStringNotContainsString('autofocus', $input($html, 'email'));
+        $this->assertStringContainsString('aria-invalid="true"', $input($html, 'password'));
+        $this->assertStringContainsString('autofocus', $input($html, 'password'));
+        $this->assertStringContainsString('Check your email and password, then try again.', $html);
+
+        // Missing email: cursor in the email field.
+        $this->post('/login', ['email' => '', 'password' => 'x']);
+        $html = $this->get('/login')->getContent();
+        $this->assertStringContainsString('autofocus', $input($html, 'email'));
+        $this->assertStringNotContainsString('aria-invalid="true"', $input($html, 'password'));
+
+        // A clean page starts in the email field.
+        $this->flushSession();
+        $html = $this->get('/login')->getContent();
+        $this->assertStringContainsString('autofocus', $input($html, 'email'));
+        $this->assertStringContainsString('aria-invalid="false"', $input($html, 'email'));
     }
 
     public function test_the_login_page_has_a_show_password_toggle(): void
@@ -366,8 +393,8 @@ class SecurityCenterTest extends TestCase
         $this->assertStringContainsString('x-bind:disabled="! (policyOk', $html);
 
         // Both rows (the Admin's own and the other user's) get the same
-        // fixed-width button with the same label.
-        $this->assertSame(2, substr_count($html, 'inline-flex w-40 items-center justify-center'));
+        // action (table icon + mobile card button = 2 per row); only one is your own.
+        $this->assertSame(4, substr_count($html, "\$dispatch('open-panel', 'user-password-"));
         $this->assertSame(1, substr_count($html, 'aria-label="Change your own password"'));
     }
 

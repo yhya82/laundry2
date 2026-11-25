@@ -50,8 +50,7 @@
                 </div>
                 <div>
                     <x-input-label for="image" value="Photo (optional)" />
-                    <input id="image" name="image" type="file" accept="image/*" class="block w-full text-sm text-ink-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-accent-soft file:text-accent-ink file:text-xs file:font-semibold">
-                    <x-input-error :messages="$errors->get('image')" class="mt-1.5" />
+                    <x-photo-input id="image" :messages="$errors->get('image')" />
                 </div>
                 <div class="flex items-center gap-3">
                     <x-primary-button>Add item</x-primary-button>

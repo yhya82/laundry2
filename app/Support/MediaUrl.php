@@ -7,23 +7,29 @@ use Illuminate\Support\Facades\Storage;
 class MediaUrl
 {
     /**
-     * Every upload (clothing item photos, branding logo) is stored on the
-     * 's3' disk explicitly, regardless of the app's default filesystem disk
-     * -- see ClothingItemController/SettingsController. Reading it back needs
-     * that same disk, but a signed request can fail (bucket not configured,
-     * credentials revoked, S3 outage) -- when it does, this returns null
-     * instead of throwing, so a broken thumbnail never takes down the whole
-     * page it's rendered on. Callers fall back to their existing placeholder
-     * (an initial-letter square, "No image", or simply not rendering a logo).
+     * A URL for an uploaded media file (clothing item photo, branding logo)
+     * on the media disk (see MediaStorage):
+     *  - S3: a short-lived signed URL;
+     *  - public disk: the plain /storage/... URL, built from the CURRENT
+     *    request's host (asset()), so it works on 127.0.0.1:8000 even though
+     *    APP_URL says http://localhost.
+     *
+     * Returns null for no photo (including the "0" a failed upload used to
+     * leave behind) or when a signed URL can't be made -- callers fall back
+     * to their placeholder (an initial-letter square, "No image", or no logo).
      */
     public static function temporary(?string $path, int $minutes = 10): ?string
     {
-        if (! $path) {
+        if (MediaStorage::isMissing($path)) {
             return null;
         }
 
         try {
-            return Storage::disk('s3')->temporaryUrl($path, now()->addMinutes($minutes));
+            if (MediaStorage::disk() === 's3') {
+                return Storage::disk('s3')->temporaryUrl($path, now()->addMinutes($minutes));
+            }
+
+            return asset('storage/'.ltrim($path, '/'));
         } catch (\Throwable $e) {
             report($e);
 

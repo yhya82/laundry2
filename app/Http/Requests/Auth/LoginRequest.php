@@ -85,7 +85,10 @@ class LoginRequest extends FormRequest
 
             throw ValidationException::withMessages([
                 'login' => 'Incorrect email or password.',
-                'login_hint' => $left.' '.Str::plural('attempt', $left).' left before this account is locked for '.SecurityPolicy::lockoutMinutes().' minutes.',
+                // Tells the form to outline both fields and put the cursor
+                // back in the password field (never says WHICH was wrong).
+                'login_fields' => 'invalid',
+                'login_hint' => $left.' '.Str::plural('attempt', $left).' left before a '.SecurityPolicy::lockoutMinutes().'-minute lock.',
             ]);
         }
 

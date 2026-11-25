@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Alpine: keep x-cloak'd elements hidden until Alpine has started and
+   decided whether to show them (otherwise e.g. both password eye icons, or
+   closed dropdowns and modals, flash on page load). */
+[x-cloak] {
+    display: none !important;
+}
+
 @font-face {
     font-family: 'Figtree';
     src: url('/fonts/Figtree-Variable.woff2') format('woff2-variations'), url('/fonts/Figtree-Variable.woff2') format('woff2');

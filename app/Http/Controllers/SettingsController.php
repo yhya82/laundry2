@@ -310,14 +310,10 @@ class SettingsController extends Controller
         $logoPath = null;
 
         if ($request->hasFile('logo')) {
+            // Same media disk as clothing photos (S3 when configured, else public).
             try {
-                $logoPath = $request->file('logo')->store('branding', 's3');
-            } catch (\Throwable $e) {
-                report($e);
-                $logoPath = false;
-            }
-
-            if (! $logoPath) {
+                $logoPath = \App\Support\MediaStorage::store($request->file('logo'), 'branding');
+            } catch (\RuntimeException $e) {
                 throw ValidationException::withMessages([
                     'logo' => 'Could not upload the logo -- storage is unavailable right now. Nothing was changed; try again once it\'s back.',
                 ]);

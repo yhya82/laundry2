@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\LoginEvent;
 use App\Models\User;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -82,6 +84,90 @@ class UsersAndRolesTest extends TestCase
 
         $this->post(route('users.toggleActive', $staff));
         $this->assertTrue($staff->fresh()->is_active);
+    }
+
+    public function test_deactivating_a_user_signs_them_out_of_every_device_and_logs_it(): void
+    {
+        $staff = User::factory()->create();
+        $staff->syncRoles(['Laundry']);
+        $token = $staff->remember_token;
+        foreach (['a', 'b'] as $id) {
+            DB::table('sessions')->insert(['id' => 'sess-'.$id, 'user_id' => $staff->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'test', 'payload' => '', 'last_activity' => now()->getTimestamp()]);
+        }
+
+        $this->post(route('users.toggleActive', $staff))
+            ->assertSessionHas('status', "{$staff->name} was deactivated and signed out of all devices (2 active).");
+
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $staff->id)->count());
+        $this->assertNotSame($token, $staff->fresh()->remember_token);
+        $this->assertDatabaseHas('login_events', ['event' => 'sessions_revoked', 'user_id' => $staff->id, 'actor_id' => $this->admin->id, 'reason' => 'deactivated']);
+
+        // Re-activating doesn't sign anyone out or log a revoke.
+        $this->post(route('users.toggleActive', $staff))->assertSessionHas('status', "{$staff->name} was activated.");
+        $this->assertSame(1, LoginEvent::where('event', 'sessions_revoked')->count());
+    }
+
+    public function test_the_users_list_has_edit_password_and_deactivate_actions_but_not_on_your_own_row(): void
+    {
+        $staff = User::factory()->create(['name' => 'Fatou Jallow']);
+        $staff->syncRoles(['Laundry']);
+
+        $html = $this->get(route('users.index'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('aria-label="Edit Fatou Jallow"', $html);
+        $this->assertStringContainsString('aria-label="Edit your details"', $html);
+        $this->assertStringContainsString('aria-label="Deactivate Fatou Jallow"', $html);
+        $this->assertStringNotContainsString('aria-label="Deactivate '.$this->admin->name.'"', $html);
+        $this->assertStringContainsString('return confirm(', $html);
+        $this->assertStringContainsString('user-edit-'.$staff->id, $html);
+    }
+
+    public function test_a_failed_edit_reopens_only_that_users_form_with_its_errors(): void
+    {
+        $staff = User::factory()->create();
+        $other = User::factory()->create();
+
+        $this->from(route('users.index'))
+            ->put(route('users.update', $staff), ['name' => '', 'email' => $other->email, 'phone' => '835123456'])
+            ->assertRedirect(route('users.index'))
+            ->assertSessionHasErrorsIn("editUser{$staff->id}", ['name', 'email']);
+
+        $this->put(route('users.update', $staff), ['name' => 'Renamed', 'email' => 'renamed@example.com', 'phone' => '5123456'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('+220835123456', $staff->fresh()->phone);
+    }
+
+    public function test_the_profile_shows_details_cards_and_a_password_modal(): void
+    {
+        $staff = User::factory()->create(['must_change_password' => true]);
+        $staff->syncRoles(['Laundry']);
+        LoginEvent::record('login', ['user_id' => $staff->id, 'email' => $staff->email]);
+
+        $this->get(route('users.show', $staff))
+            ->assertOk()
+            ->assertSee('aria-label="Edit details"', false)
+            ->assertSee('aria-label="Edit roles"', false)
+            ->assertSee('Last sign-in')
+            ->assertSee('Temporary: must be changed at next sign-in')
+            ->assertSee('Signed-in devices')
+            ->assertSee('sess_user='.$staff->id, false)
+            ->assertSee('pwOpen = true', false)
+            ->assertSee(route('users.setPassword', $staff), false)
+            ->assertSee(route('audit.index', ['user' => $staff->id]), false)
+            ->assertDontSee('causer_id', false);
+    }
+
+    public function test_a_non_admin_manager_gets_no_password_button_on_the_profile(): void
+    {
+        $manager = User::factory()->create();
+        Role::create(['name' => 'Manager', 'guard_name' => 'web'])->givePermissionTo('users.manage');
+        $manager->syncRoles(['Manager']);
+        $staff = User::factory()->create();
+
+        $this->actingAs($manager)->get(route('users.show', $staff))
+            ->assertOk()
+            ->assertDontSee('pwOpen = true', false)
+            ->assertDontSee(route('users.setPassword', $staff), false);
     }
 
     public function test_an_admin_cannot_deactivate_their_own_account(): void

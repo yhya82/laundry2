@@ -16,11 +16,11 @@
 
     {{-- Login problems (wrong details, locked, deactivated) as one clear alert. --}}
     @if ($errors->has('login'))
-        <div class="mb-4 flex gap-2.5 rounded-xl border border-critical bg-critical-soft p-3" role="alert">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 flex-none text-critical mt-px" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <div class="mb-5 flex items-start gap-2.5 rounded-xl border border-critical bg-critical-soft px-3.5 py-3" role="alert">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" class="w-5 h-5 flex-none text-critical" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
             </svg>
-            <div>
+            <div class="min-w-0">
                 <p class="text-sm font-semibold text-critical">{{ $errors->first('login') }}</p>
                 @if ($errors->has('login_hint'))
                     <p class="text-xs text-ink-muted mt-0.5">{{ $errors->first('login_hint') }}</p>
@@ -29,19 +29,41 @@
         </div>
     @endif
 
+    @php
+        // Wrong email or password: both fields are outlined (we never say
+        // WHICH one was wrong) and the cursor goes back to the password.
+        $badCredentials = $errors->has('login_fields');
+        $emailInvalid = $errors->has('email') || $badCredentials;
+        $passwordInvalid = $errors->has('password') || $badCredentials;
+
+        // The cursor starts in the first field that needs attention.
+        $focus = match (true) {
+            $errors->has('email') => 'email',
+            $errors->has('password'), $badCredentials => 'password',
+            default => 'email',
+        };
+
+        // "!" so the red error border wins over the input's normal (and focus) border.
+        $invalidClasses = '!border-critical focus:!ring-critical';
+    @endphp
+
     <form method="POST" action="{{ route('login') }}" class="space-y-4" novalidate>
         @csrf
 
         <div>
             <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block w-full {{ $errors->has('email') ? 'border-critical' : '' }}" type="email" name="email" :value="old('email')" required autofocus autocomplete="username" aria-describedby="email-error" />
-            <x-input-error id="email-error" :messages="$errors->get('email')" class="mt-2" />
+            <x-text-input id="email" class="block w-full {{ $emailInvalid ? $invalidClasses : '' }}" type="email" name="email" :value="old('email')" required :autofocus="$focus === 'email'" autocomplete="username" aria-describedby="email-error" :aria-invalid="$emailInvalid ? 'true' : 'false'" />
+            <x-input-error id="email-error" :messages="$errors->get('email')" class="mt-1.5 !text-xs" />
         </div>
 
         <div>
             <x-input-label for="password" :value="__('Password')" />
-            <x-password-input id="password" name="password" required autocomplete="current-password" aria-describedby="password-error" class="{{ $errors->has('password') ? 'border-critical' : '' }}" />
-            <x-input-error id="password-error" :messages="$errors->get('password')" class="mt-2" />
+            <x-password-input id="password" name="password" required :autofocus="$focus === 'password'" autocomplete="current-password" aria-describedby="password-error" :aria-invalid="$passwordInvalid ? 'true' : 'false'" class="{{ $passwordInvalid ? $invalidClasses : '' }}" />
+            @if ($badCredentials)
+                <p id="password-error" class="mt-1.5 text-xs text-critical">Check your email and password, then try again.</p>
+            @else
+                <x-input-error id="password-error" :messages="$errors->get('password')" class="mt-1.5 !text-xs" />
+            @endif
         </div>
 
         <label for="remember_me" class="flex items-center gap-2 text-sm text-ink-muted">

@@ -1,5 +1,9 @@
 <x-app-layout>
     <x-slot name="header">Dashboard</x-slot>
+    <x-slot name="headerActions">
+        {{-- Quick jump to the Laundry Terminal, right beside the page title. --}}
+        <x-terminal-button />
+    </x-slot>
 
     <div class="bg-surface border border-line rounded-2xl p-8 mb-5 shadow-sm">
         <div class="flex items-center gap-4">

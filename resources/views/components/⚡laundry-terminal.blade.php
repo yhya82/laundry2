@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\SubscriptionCycle;
 use App\Models\SubscriptionPackage;
+use App\Support\BalanceSettler;
 use App\Support\Numbering;
 use App\Rules\UniquePhone;
 use App\Support\PhoneNumber;
@@ -199,6 +200,26 @@ new class extends Component
      * bypasses this decision entirely.
      */
     public bool $forceWalkIn = false;
+
+    /**
+     * The "Pay balance" slide-over: settling what the selected customer
+     * already owes, before any new order (see blockedByBalance()).
+     */
+    public bool $settlingBalance = false;
+
+    public ?float $settleAmount = null;
+
+    public float $settleCredit = 0;
+
+    public string $settleMethod = 'cash';
+
+    public string $settleMethodNote = '';
+
+    /**
+     * Running total received through "Pay balance" for this customer, for
+     * the green "Balance settled" note. Cleared with the customer.
+     */
+    public ?float $settledAmount = null;
 
     public function mount(?int $collectionId = null, ?int $customerId = null, bool $forceWalkIn = false): void
     {
@@ -483,11 +504,131 @@ new class extends Component
     #[Computed]
     public function selectedCustomerHasOutstandingBalance(): bool
     {
+        return $this->outstandingTotal > 0;
+    }
+
+    /**
+     * What the selected (saved) customer owes, oldest first. Empty for a
+     * new, unsaved customer.
+     */
+    #[Computed]
+    public function outstandingItems()
+    {
         $customer = $this->selectedCustomer;
 
         return $customer?->exists
-            ? app(CustomerBalanceService::class)->hasOutstandingBalance($customer)
-            : false;
+            ? app(CustomerBalanceService::class)->outstandingItems($customer)
+            : collect();
+    }
+
+    #[Computed]
+    public function outstandingTotal(): float
+    {
+        return round($this->outstandingItems->sum('due'), 2);
+    }
+
+    /**
+     * A customer who owes anything can't start ANY new order here -- walk-in,
+     * use subscription, renew, or a new subscription -- until it's settled
+     * (same rule as the customer profile). Checked the moment they're
+     * selected, so staff never build an order that would be refused.
+     * Recording an already-scheduled visit (collection mode) isn't affected.
+     */
+    #[Computed]
+    public function blockedByBalance(): bool
+    {
+        return ! $this->isSubscriptionMode && $this->outstandingTotal > 0;
+    }
+
+    /**
+     * Search results' "Owes GMD X" tags, keyed by customer id (only the
+     * ones who owe).
+     */
+    #[Computed]
+    public function resultBalances(): array
+    {
+        $service = app(CustomerBalanceService::class);
+
+        return $this->customerResults
+            ->mapWithKeys(fn (Customer $c) => [$c->id => $service->outstandingTotal($c)])
+            ->filter(fn (float $due) => $due > 0)
+            ->all();
+    }
+
+    public function openSettleBalance(): void
+    {
+        if (! $this->blockedByBalance || ! auth()->user()->can('orders.manage')) {
+            return;
+        }
+
+        $this->resetErrorBag('settle');
+        // Left empty on purpose: staff type what was actually received.
+        $this->settleAmount = null;
+        $this->settleCredit = 0;
+        $this->settleMethod = 'cash';
+        $this->settleMethodNote = '';
+        $this->settlingBalance = true;
+    }
+
+    public function closeSettleBalance(): void
+    {
+        $this->settlingBalance = false;
+        $this->resetErrorBag('settle');
+    }
+
+    /**
+     * Pays the balance from the Terminal (BalanceSettler: oldest debt first,
+     * all or nothing). A part payment is kept; the customer stays blocked
+     * until nothing is owed.
+     */
+    public function settleBalance(BalanceSettler $settler): void
+    {
+        abort_unless(auth()->user()->can('orders.manage'), 403);
+
+        $customer = $this->selectedCustomer;
+
+        if (! $customer?->exists) {
+            return;
+        }
+
+        $this->validate([
+            // Store credit alone can cover it, so the amount may be blank then.
+            'settleAmount' => [(float) $this->settleCredit > 0 ? 'nullable' : 'required', 'numeric', 'min:0'],
+            'settleCredit' => ['nullable', 'numeric', 'min:0'],
+            'settleMethod' => [(float) $this->settleAmount > 0 ? 'required' : 'nullable', 'in:cash,wave,aps,other'],
+            'settleMethodNote' => ['required_if:settleMethod,other', 'nullable', 'string', 'max:255'],
+        ], [
+            'settleAmount.required' => 'Enter the amount received.',
+            'settleMethodNote.required_if' => 'Say how they paid.',
+        ]);
+
+        try {
+            $result = $settler->settle($customer, [
+                'amount' => (float) $this->settleAmount,
+                'credit_applied' => (float) $this->settleCredit,
+                'method' => $this->settleMethod,
+                'method_note' => $this->settleMethod === 'other' ? $this->settleMethodNote : null,
+            ]);
+        } catch (\RuntimeException $e) {
+            $this->addError('settle', $e->getMessage());
+
+            return;
+        }
+
+        $this->settledAmount = round(($this->settledAmount ?? 0) + $result['paid'], 2);
+        $this->settlingBalance = false;
+        unset($this->outstandingItems, $this->outstandingTotal, $this->blockedByBalance, $this->selectedCustomerHasOutstandingBalance, $this->selectedCustomer, $this->availableCredit);
+    }
+
+    /**
+     * "Walk-in order" buttons set forceWalkIn directly; refuse it while the
+     * customer owes anything.
+     */
+    public function updatedForceWalkIn(bool $value): void
+    {
+        if ($value && $this->blockedByBalance) {
+            $this->forceWalkIn = false;
+        }
     }
 
     #[Computed]
@@ -697,7 +838,7 @@ public function selectCustomer(int $id): void
      */
     public function useExistingSubscription(): void
     {
-        if ($this->selectedCustomer?->customer_type !== 'subscription') {
+        if ($this->selectedCustomer?->customer_type !== 'subscription' || $this->blockedByBalance) {
             return;
         }
 
@@ -739,6 +880,8 @@ public function selectCustomer(int $id): void
         $this->clothesVisibleCount = self::CLOTHES_PAGE_SIZE;
         $this->customAmount = null;
         $this->paymentTiming = 'pay_now';
+        $this->settlingBalance = false;
+        $this->settledAmount = null;
     }
 
     /**
@@ -892,7 +1035,7 @@ public function selectCustomer(int $id): void
      */
     public function openSubscriptionSetup(): void
     {
-        if (! $this->needsSubscriptionDecision || $this->subscriptionOrderState !== 'none' || $this->selectedCustomerHasPausedSubscription) {
+        if (! $this->needsSubscriptionDecision || $this->subscriptionOrderState !== 'none' || $this->selectedCustomerHasPausedSubscription || $this->blockedByBalance) {
             return;
         }
 
@@ -1078,7 +1221,9 @@ public function selectCustomer(int $id): void
 
     public function addPackage(): void
     {
-        if ($this->selectedPackageId === '') {
+        if ($this->selectedPackageId === '' || $this->blockedByBalance) {
+            $this->selectedPackageId = '';
+
             return;
         }
 
@@ -1867,6 +2012,106 @@ if (! $collection || $collection->status !== 'scheduled') {
          customer, or the plan alone for an existing one with no subscription.
          Rendered by Livewire state (not Alpine), so it reliably reflects the
          server; the Alpine flag only drives the slide-in animation. --}}
+    {{-- Pay balance: settle what the selected customer already owes, oldest
+         debt first (BalanceSettler). A part payment is kept; the customer
+         stays blocked until nothing is owed. --}}
+    @if ($settlingBalance && $this->blockedByBalance)
+        @php
+            $creditOn = \App\Models\Setting::get('payment.store_credit_enabled', 'true') === 'true' && $this->availableCredit > 0;
+        @endphp
+        <div wire:key="settle-panel" x-data="{ shown: false }" x-init="$nextTick(() => shown = true)" x-on:keydown.escape.window="$wire.closeSettleBalance()">
+            <div x-show="shown" x-transition.opacity class="fixed inset-0 bg-black/40 z-40" wire:click="closeSettleBalance"></div>
+
+            <div
+                x-show="shown"
+                x-transition:enter="transition ease-out duration-300"
+                x-transition:enter-start="translate-x-full"
+                x-transition:enter-end="translate-x-0"
+                class="fixed inset-y-0 right-0 z-50 w-full sm:w-[30rem] bg-surface border-l border-line shadow-xl flex flex-col"
+                role="dialog" aria-modal="true" aria-labelledby="settle-panel-title"
+            >
+                <div class="flex items-center justify-between px-5 py-4 border-b border-line flex-none bg-red-500/5">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-lg bg-red-500/10 text-red-600 flex items-center justify-center"><x-nav-icon name="wallet" class="w-4 h-4" /></span>
+                        <h3 id="settle-panel-title" class="font-semibold text-ink">Pay outstanding balance</h3>
+                    </div>
+                    <button type="button" wire:click="closeSettleBalance" class="text-ink-faint hover:text-ink transition-colors" aria-label="Close">✕</button>
+                </div>
+
+                <form wire:submit="settleBalance" class="flex-1 min-h-0 flex flex-col">
+                    <div class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+                        <section>
+                            <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-2">{{ $this->selectedCustomer->full_name }} owes</div>
+                            <div class="rounded-xl border border-line divide-y divide-line">
+                                @foreach ($this->outstandingItems as $item)
+                                    <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+                                        <div class="min-w-0">
+                                            <div class="text-ink truncate">{{ $item['label'] }}</div>
+                                            <div class="text-xs text-ink-faint">{{ $item['date']?->format('j M Y') }}</div>
+                                        </div>
+                                        <span class="font-mono tabular-nums text-red-600 flex-none">GMD {{ number_format($item['due'], 2) }}</span>
+                                    </div>
+                                @endforeach
+                                <div class="flex items-center justify-between px-3.5 py-2.5 bg-surface-2 text-sm font-semibold">
+                                    <span class="text-ink">Total</span>
+                                    <span class="font-mono tabular-nums text-ink">GMD {{ number_format($this->outstandingTotal, 2) }}</span>
+                                </div>
+                            </div>
+                            <p class="text-xs text-ink-faint mt-2">Payments go to the oldest first.</p>
+                        </section>
+
+                        <section class="space-y-4">
+                            <div>
+                                <x-input-label for="settle_amount" value="Amount received (GMD)" />
+                                <input id="settle_amount" type="number" step="0.01" min="0" max="{{ $this->outstandingTotal }}" wire:model="settleAmount" placeholder="0.00" class="mt-1 w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm font-mono @error('settleAmount') border-critical @enderror">
+                                @error('settleAmount') <p class="text-critical text-xs mt-1">{{ $message }}</p> @enderror
+                                <p class="text-xs text-ink-faint mt-1">Less than the total is fine; the rest stays owed and new orders stay locked.</p>
+                            </div>
+
+                            @if ($creditOn)
+                                <div>
+                                    <x-input-label for="settle_credit" value="Use store credit (GMD)" />
+                                    <input id="settle_credit" type="number" step="0.01" min="0" max="{{ min($this->availableCredit, $this->outstandingTotal) }}" wire:model="settleCredit" class="mt-1 w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm font-mono">
+                                    <p class="text-xs text-ink-faint mt-1">GMD {{ number_format($this->availableCredit, 2) }} available.</p>
+                                </div>
+                            @endif
+
+                            <div>
+                                <x-input-label for="settle_method" value="Payment method" />
+                                <select id="settle_method" wire:model.live="settleMethod" class="mt-1 w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm">
+                                    <option value="cash">Cash</option>
+                                    <option value="wave">Wave</option>
+                                    <option value="aps">APS</option>
+                                    <option value="other">Other</option>
+                                </select>
+                                @error('settleMethod') <p class="text-critical text-xs mt-1">{{ $message }}</p> @enderror
+                            </div>
+
+                            @if ($settleMethod === 'other')
+                                <div>
+                                    <input type="text" wire:model="settleMethodNote" placeholder="How did they pay?" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm">
+                                    @error('settleMethodNote') <p class="text-critical text-xs mt-1">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
+
+                            @error('settle')
+                                <p class="rounded-xl border border-critical bg-critical-soft p-3 text-sm text-critical">{{ $message }}</p>
+                            @enderror
+                        </section>
+                    </div>
+
+                    <div class="flex-none flex items-center justify-end gap-2 px-5 sm:px-6 py-3.5 border-t border-line bg-surface">
+                        <button type="button" wire:click="closeSettleBalance" class="inline-flex items-center justify-center px-3.5 py-2 rounded-lg border border-line-strong bg-surface text-sm font-medium text-ink-muted shadow-sm hover:bg-surface-2 hover:text-ink transition-colors">Cancel</button>
+                        <button type="submit" wire:loading.attr="disabled" wire:target="settleBalance" class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-semibold shadow-sm hover:bg-emerald-700 transition-colors disabled:opacity-50">
+                            <span wire:loading.remove wire:target="settleBalance">Record payment</span>
+                            <span wire:loading wire:target="settleBalance">Recording…</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     @if ($this->showsSubscriptionPanel)
         <div wire:key="subscription-panel" x-data="{ shown: false }" x-init="$nextTick(() => shown = true)" x-on:keydown.escape.window="$wire.closeSubscriptionPanel()">
             <div x-show="shown" x-transition.opacity class="fixed inset-0 bg-black/40 z-40" wire:click="closeSubscriptionPanel"></div>
@@ -2085,7 +2330,51 @@ if (! $collection || $collection->status !== 'scheduled') {
                             </button>
                         </div>
 
-                        @if ($this->needsSubscriptionDecision)
+                        @if ($this->blockedByBalance)
+                            {{-- Owes money: no new order of any kind until it's paid. --}}
+                            <div class="mt-2 rounded-xl border border-red-500/30 bg-red-500/5 p-3.5" data-outstanding-balance>
+                                <div class="flex items-start gap-3">
+                                    <span class="w-9 h-9 rounded-lg bg-red-500/10 text-red-600 flex items-center justify-center flex-none">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>
+                                    </span>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="text-sm font-semibold text-red-600">Owes GMD {{ number_format($this->outstandingTotal, 2) }}</p>
+                                        <p class="text-xs text-ink-muted mt-0.5">Settle this before starting a new order or subscription.</p>
+                                        @if ($settledAmount)
+                                            <p class="text-xs font-medium text-emerald-600 mt-1">GMD {{ number_format($settledAmount, 2) }} received so far.</p>
+                                        @endif
+                                        <ul class="mt-2 space-y-1">
+                                            @foreach ($this->outstandingItems as $item)
+                                                <li class="flex items-center justify-between gap-3 text-xs">
+                                                    <span class="text-ink truncate">{{ $item['label'] }}</span>
+                                                    <span class="font-mono tabular-nums text-red-600 flex-none">GMD {{ number_format($item['due'], 2) }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                                            @can('orders.manage')
+                                                <button type="button" wire:click="openSettleBalance" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors">
+                                                    <x-nav-icon name="wallet" class="w-3.5 h-3.5" />
+                                                    Pay balance
+                                                </button>
+                                            @else
+                                                <span class="text-xs text-ink-muted">Ask a manager to take this payment.</span>
+                                            @endcan
+                                            <button type="button" wire:click="clearCustomer" class="inline-flex items-center px-3 py-1.5 rounded-lg border border-line-strong bg-surface text-ink-muted hover:text-ink text-xs font-semibold transition-colors">Change customer</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @elseif ($settledAmount)
+                            <div class="mt-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-3.5 py-2.5 flex items-center gap-2.5" data-balance-settled>
+                                <span class="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center flex-none">
+                                    <x-nav-icon name="check" class="w-4 h-4" />
+                                </span>
+                                <p class="text-sm text-emerald-700"><span class="font-semibold">Balance settled</span> · GMD {{ number_format($settledAmount, 2) }} received. Carry on with the order.</p>
+                            </div>
+                        @endif
+
+                        @if ($this->needsSubscriptionDecision && ! $this->blockedByBalance)
                             @if ($this->subscriptionOrderState === 'none')
                                 {{-- An existing customer: never auto-open the slide-over, just offer the choice. --}}
                                 <div class="mt-2 rounded-lg border border-line bg-surface-2 p-3" data-no-subscription-notice>
@@ -2133,9 +2422,14 @@ if (! $collection || $collection->status !== 'scheduled') {
                                 @if ($this->customerResults->isNotEmpty())
                                     <div class="border border-line rounded-lg divide-y divide-line mt-2 max-h-48 overflow-y-auto shadow-sm">
                                         @foreach ($this->customerResults as $result)
-                                            <button type="button" wire:click="selectCustomer({{ $result->id }})" class="w-full text-left px-3 py-2 text-sm hover:bg-surface-2 transition-colors">
-                                                <div class="text-ink">{{ $result->full_name }}</div>
-                                                <div class="text-ink-faint text-xs font-mono">{{ $result->phone }}</div>
+                                            <button type="button" wire:click="selectCustomer({{ $result->id }})" class="w-full text-left px-3 py-2 text-sm hover:bg-surface-2 transition-colors flex items-center justify-between gap-3">
+                                                <span class="min-w-0">
+                                                    <span class="block text-ink truncate">{{ $result->full_name }}</span>
+                                                    <span class="block text-ink-faint text-xs font-mono">{{ $result->phone }}</span>
+                                                </span>
+                                                @if ($due = $this->resultBalances[$result->id] ?? null)
+                                                    <span class="flex-none font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 ring-1 ring-red-500/25">Owes GMD {{ number_format($due, 2) }}</span>
+                                                @endif
                                             </button>
                                         @endforeach
                                     </div>
@@ -2386,7 +2680,9 @@ if (! $collection || $collection->status !== 'scheduled') {
             @endif
 
             @unless ($this->isSubscriptionMode)
-                @if ($this->selectedCustomer && ! $this->needsSubscriptionDecision)
+                @if ($this->selectedCustomer && $this->blockedByBalance)
+                    <p class="text-sm text-red-600">Settle the outstanding balance to choose a package.</p>
+                @elseif ($this->selectedCustomer && ! $this->needsSubscriptionDecision)
                     <div>
                         <label class="text-xs font-mono uppercase tracking-wide text-ink-faint mb-1.5 block">Package</label>
                         <select wire:model="selectedPackageId" wire:change="addPackage" class="w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent transition-shadow">

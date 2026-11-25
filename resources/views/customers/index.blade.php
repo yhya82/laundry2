@@ -12,9 +12,12 @@
             >
         </form>
 
-        @can('customers.manage')
-            <x-panel-trigger panel="customer-create">+ New Customer</x-panel-trigger>
-        @endcan
+        <div class="flex items-center gap-2 flex-none">
+            <x-terminal-button size="md" />
+            @can('customers.manage')
+                <x-panel-trigger panel="customer-create">+ New Customer</x-panel-trigger>
+            @endcan
+        </div>
     </div>
 
     <div class="bg-surface border border-line rounded-2xl overflow-hidden shadow-sm hidden md:block">

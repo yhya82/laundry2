@@ -8,10 +8,13 @@ use App\Models\LoginEvent;
 use App\Models\User;
 use App\Rules\NotRecentlyUsedPassword;
 use App\Rules\UniquePhone;
+use App\Support\AuditPresenter;
 use App\Support\PhoneNumber;
+use App\Support\SecurityPolicy;
 use App\Support\SessionRevoker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
@@ -28,23 +31,48 @@ class UserController extends Controller
         // Password changes are Admin-only, even if users.manage is delegated.
         $isAdmin = auth()->user()->hasRole('Admin');
 
-        return view('users.index', compact('users', 'roles', 'permissionsByModule', 'isAdmin'));
+        $active = User::where('is_active', true)->count();
+        $total = User::count();
+        $stats = [
+            'total' => $total,
+            'active' => $active,
+            'inactive' => $total - $active,
+            'admins' => User::role('Admin')->count(),
+        ];
+
+        return view('users.index', compact('users', 'roles', 'permissionsByModule', 'isAdmin', 'stats'));
     }
 
     public function show(User $user): View
     {
         $user->load('roles');
         $roles = Role::orderBy('name')->get();
-        $recentActivity = ActivityLog::where('causer_id', $user->id)->latest('created_at')->limit(10)->get();
 
-        return view('users.show', compact('user', 'roles', 'recentActivity'));
+        // What this user DID, in the Audit Log's readable sentences.
+        $logs = ActivityLog::with('causer')->where('causer_id', $user->id)->latest('created_at')->limit(8)->get();
+        $userNames = User::whereIn('id', $logs->where('subject_type', User::class)->pluck('subject_id')->unique())->pluck('name', 'id');
+        $recentActivity = $logs->map(fn (ActivityLog $log) => AuditPresenter::activity($log, $userNames));
+
+        $lastLogin = LoginEvent::where('event', 'login')->where('user_id', $user->id)->latest('created_at')->first();
+
+        // Same definition of "signed in" as the Security Center's Devices tab.
+        $deviceCount = DB::table('sessions')
+            ->where('user_id', $user->id)
+            ->where('last_activity', '>=', now()->subMinutes(SecurityPolicy::idleTimeoutMinutes())->getTimestamp())
+            ->count();
+
+        $isAdmin = auth()->user()->hasRole('Admin');
+
+        return view('users.show', compact('user', 'roles', 'recentActivity', 'lastLogin', 'deviceCount', 'isAdmin'));
     }
 
     public function update(Request $request, User $user): RedirectResponse
     {
         $request->merge(['phone' => PhoneNumber::normalize($request->input('phone'))]);
 
-        $validated = $request->validate([
+        // Per-user bag: only THIS user's edit form (list slide-over or
+        // profile card) reopens with the errors.
+        $validated = $request->validateWithBag("editUser{$user->id}", [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['required', 'string', 'regex:'.PhoneNumber::VALID_PATTERN, new UniquePhone('users', $user->id, 'A staff member with this phone number already exists.')],
@@ -126,7 +154,22 @@ class UserController extends Controller
 
         $user->update(['is_active' => ! $user->is_active]);
 
-        return back()->with('status', $user->is_active ? 'User activated.' : 'User deactivated.');
+        if ($user->is_active) {
+            return back()->with('status', "{$user->name} was activated.");
+        }
+
+        // Deactivated: sign them out everywhere now, rather than waiting for
+        // EnsureUserIsActive to catch their next request.
+        $count = SessionRevoker::revokeUser($user);
+
+        LoginEvent::record('sessions_revoked', [
+            'user_id' => $user->id,
+            'email' => $user->email,
+            'actor_id' => auth()->id(),
+            'reason' => 'deactivated',
+        ]);
+
+        return back()->with('status', "{$user->name} was deactivated and signed out of all devices ({$count} active).");
     }
 
     public function store(StoreUserRequest $request): RedirectResponse
