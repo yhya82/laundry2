@@ -518,7 +518,7 @@
 
                 @can('orders.manage')
                     @unless ($order->isTerminal())
-                        <div class="mt-5 pt-5 border-t border-line space-y-3" x-data="{ cancelling: false }">
+                        <div class="mt-5 pt-5 border-t border-line space-y-3" x-data="{ cancelling: @js($errors->hasAny(['refund_method', 'cancellation_reason'])) }">
                             @if ($nextIsWashing)
                                 <button type="button" @click="$dispatch('open-panel', 'select-washing-machine')" class="w-full inline-flex items-center justify-center px-4 py-3 bg-accent rounded-xl text-white text-sm font-semibold hover:opacity-90 transition-opacity">
                                     {{ $stageLabels['wash'] }}
@@ -540,9 +540,31 @@
                                 Cancel order
                             </button>
 
+                            @php $paidOnOrder = $order->amountPaid(); @endphp
                             <form x-show="cancelling" x-cloak method="POST" action="{{ route('orders.cancel', $order) }}" class="space-y-2">
                                 @csrf
-                                <input type="text" name="cancellation_reason" placeholder="Reason for cancellation" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm" required>
+                                <input type="text" name="cancellation_reason" value="{{ old('cancellation_reason') }}" placeholder="Reason for cancellation" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm" required>
+                                @error('cancellation_reason') <p class="text-xs text-critical">{{ $message }}</p> @enderror
+
+                                {{-- Money already paid must go back: cash or store credit. --}}
+                                @if ($paidOnOrder > 0)
+                                    <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+                                        <p class="text-xs font-semibold text-amber-700">GMD {{ number_format($paidOnOrder, 2) }} has been paid. How should it go back?</p>
+                                        <label class="flex items-center gap-2 text-sm text-ink cursor-pointer">
+                                            <input type="radio" name="refund_method" value="cash" class="text-accent focus:ring-accent" @checked(old('refund_method') === 'cash') required>
+                                            Refund in cash
+                                        </label>
+                                        <label class="flex items-center gap-2 text-sm text-ink cursor-pointer">
+                                            <input type="radio" name="refund_method" value="store_credit" class="text-accent focus:ring-accent" @checked(old('refund_method') === 'store_credit')>
+                                            Add to their store credit
+                                        </label>
+                                        @if ($order->payments->sum('credit_applied') > 0)
+                                            <p class="text-[11px] text-ink-muted">Any part they paid with store credit always goes back as store credit.</p>
+                                        @endif
+                                        @error('refund_method') <p class="text-xs text-critical">{{ $message }}</p> @enderror
+                                    </div>
+                                @endif
+
                                 <button type="submit" class="w-full inline-flex items-center justify-center px-4 py-2 bg-critical-soft text-critical rounded-lg text-sm font-semibold">
                                     Confirm cancellation
                                 </button>
@@ -668,7 +690,7 @@
                         <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Payments</div>
                         <x-status-pill :status="$paymentStatus" />
                     </div>
-                    @can('orders.manage')
+                    @can('payments.manage')
                         @if ($payableDue > 0)
                             <x-panel-trigger panel="record-payment">Record Payment</x-panel-trigger>
                         @endif
@@ -719,7 +741,7 @@
 
     </div>
 
-    @can('orders.manage')
+    @can('payments.manage')
         @if ($payableDue > 0)
             <x-slide-panel name="record-payment" title="Record Payment" :error-fields="['amount', 'credit_applied', 'method']">
                 <form method="POST" action="{{ route('orders.payments.record', $order) }}" class="space-y-4">

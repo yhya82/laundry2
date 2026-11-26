@@ -14,6 +14,7 @@ class Refund extends Model
         return ['amount' => 'decimal:2'];
     }
 
+    /** @return BelongsTo<Payment, $this> */
     public function payment(): BelongsTo
     {
         return $this->belongsTo(Payment::class);

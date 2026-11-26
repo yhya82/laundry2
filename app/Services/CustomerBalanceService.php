@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Subscription;
 use App\Models\SubscriptionCycle;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 class CustomerBalanceService
@@ -46,7 +47,7 @@ class CustomerBalanceService
      * subscription cycles), itemised so staff can see where the total comes
      * from and so a payment can be spread oldest-first.
      *
-     * @return Collection<int, array{type: string, model: Order|SubscriptionCycle, label: string, date: \Illuminate\Support\Carbon, due: float}>
+     * @return Collection<int, array{type: string, model: Order|SubscriptionCycle, label: string, date: Carbon, due: float}>
      */
     public function outstandingItems(Customer $customer): Collection
     {

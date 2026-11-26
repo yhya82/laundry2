@@ -1,0 +1,21 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    # Known, reviewed false positives (Larastan reads table shapes from the
+    # original migrations, not later changes; dates cast by models look like
+    # strings; values computed in queries are invisible). Only NEW problems
+    # are reported. Regenerate after fixing some:
+    #   vendor/bin/phpstan analyse --memory-limit=1G --generate-baseline
+    - phpstan-baseline.neon
+
+parameters:
+    # Everything Larastan can read. Blade files -- including the Livewire
+    # Laundry Terminal (resources/views/components/⚡laundry-terminal.blade.php)
+    # -- are not analysed; the tests cover those.
+    paths:
+        - app/
+        - routes/
+        - database/seeders/
+
+    # 0 = loosest, 10 = strictest. 5 catches real bugs (unknown methods and
+    # properties, wrong argument types, possibly-null use) without style noise.
+    level: 5

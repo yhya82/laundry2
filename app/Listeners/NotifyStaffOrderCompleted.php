@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Listeners;
 
 use App\Events\OrderStatusChanged;
@@ -15,9 +16,7 @@ use App\Services\NotificationDispatcher;
  */
 class NotifyStaffOrderCompleted
 {
-    public function __construct(protected NotificationDispatcher $notifications)
-    {
-    }
+    public function __construct(protected NotificationDispatcher $notifications) {}
 
     public function handle(OrderStatusChanged $event): void
     {

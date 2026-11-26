@@ -4,14 +4,17 @@ use App\Http\Middleware\ApplySecuritySessionLifetime;
 use App\Http\Middleware\EnforcePasswordPolicy;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\ExplainSignOut;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetCurrentUserForAudit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
 use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -35,6 +38,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('web', EnforcePasswordPolicy::class);
         // Tells the login page why someone was signed out (idle / by an Admin).
         $middleware->appendToGroup('web', ExplainSignOut::class);
+        // Clickjacking / sniffing / referrer protection on every page.
+        $middleware->appendToGroup('web', SecurityHeaders::class);
     })
     ->withSchedule(function (Schedule $schedule): void {
         // withoutOverlapping guards against a slow backup still running when
@@ -45,5 +50,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('health:monitor')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // The login (or logout) form was left open so long that its security
+        // token expired. Instead of a bare "419 Page Expired", go back to the
+        // login page and say so plainly (resources/views/auth/login.blade.php).
+        // (Laravel turns the TokenMismatchException into a 419 HttpException
+        // before these callbacks run, so that's what is matched here.)
+        $exceptions->render(function (HttpException $e, Request $request) {
+            if ($e->getStatusCode() === 419 && $request->is('login', 'logout')) {
+                return redirect()->route('login')
+                    ->withInput($request->only('email'))
+                    ->with('login_expired', true);
+            }
+        });
     })->create();

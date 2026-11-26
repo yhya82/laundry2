@@ -12,22 +12,22 @@ return new class extends Migration
      */
     public function up(): void
     {
-        //Schema::table('payments', function (Blueprint $table) {
-       //     $table->foreignId('subscription_cycle_id')->nullable()->after('subscription_id')
-       //         ->constrained('subscription_cycles')->nullOnDelete();
-       // });
-       if (! Schema::hasColumn('payments', 'subscription_cycle_id')) {
-        Schema::table('payments', function (Blueprint $table) {
-            $table->foreignId('subscription_cycle_id')
-            ->nullable()
-            ->after('subscription_id')
-            ->constrained('subscription_cycles')
-            ->nullOnDelete();
-   });
-}
+        // Schema::table('payments', function (Blueprint $table) {
+        //     $table->foreignId('subscription_cycle_id')->nullable()->after('subscription_id')
+        //         ->constrained('subscription_cycles')->nullOnDelete();
+        // });
+        if (! Schema::hasColumn('payments', 'subscription_cycle_id')) {
+            Schema::table('payments', function (Blueprint $table) {
+                $table->foreignId('subscription_cycle_id')
+                    ->nullable()
+                    ->after('subscription_id')
+                    ->constrained('subscription_cycles')
+                    ->nullOnDelete();
+            });
+        }
 
         if (DB::getDriverName() === 'mysql') {
-    $constraintExists = DB::selectOne("
+            $constraintExists = DB::selectOne("
         SELECT COUNT(*) AS count
         FROM information_schema.table_constraints
         WHERE constraint_schema = DATABASE()
@@ -35,21 +35,21 @@ return new class extends Migration
           AND constraint_name = 'chk_payments_exactly_one_target'
     ");
 
-    if ($constraintExists->count > 0) {
-        DB::statement(
-            'ALTER TABLE payments DROP CONSTRAINT chk_payments_exactly_one_target'
-        );
-    }
+            if ($constraintExists->count > 0) {
+                DB::statement(
+                    'ALTER TABLE payments DROP CONSTRAINT chk_payments_exactly_one_target'
+                );
+            }
 
-    DB::statement("
+            DB::statement('
         ALTER TABLE payments
         ADD CONSTRAINT chk_payments_exactly_one_target CHECK (
             (order_id IS NOT NULL AND subscription_id IS NULL)
             OR
             (order_id IS NULL AND subscription_id IS NOT NULL)
         )
-    ");
-}
+    ');
+        }
         // Backfill: any cycle still using the old anchor-order mechanism gets
         // its price payments moved onto the cycle directly, and the anchor
         // order's subtotal zeroed out (subscription orders never carry the
@@ -100,10 +100,10 @@ return new class extends Migration
 
         if (DB::getDriverName() === 'mysql') {
             DB::statement('ALTER TABLE payments DROP CONSTRAINT chk_payments_exactly_one_target');
-            DB::statement("ALTER TABLE payments ADD CONSTRAINT chk_payments_exactly_one_target CHECK (
+            DB::statement('ALTER TABLE payments ADD CONSTRAINT chk_payments_exactly_one_target CHECK (
                 (order_id IS NOT NULL AND subscription_id IS NULL)
                 OR (order_id IS NULL AND subscription_id IS NOT NULL)
-            )");
+            )');
         }
 
         Schema::table('payments', function (Blueprint $table) {

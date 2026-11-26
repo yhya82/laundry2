@@ -8,6 +8,8 @@ use App\Models\LoginEvent;
 use App\Models\Notification;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\SecurityPolicy;
+use App\Support\SecurityScore;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -193,7 +195,7 @@ class SecurityCenterTest extends TestCase
         $user = User::factory()->create(['email' => 'awa@laundry.test']);
 
         $this->from('/login')->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope'])
-            ->assertSessionHasErrors(['login' => 'Incorrect email or password.'])
+            ->assertSessionHasErrors(['login' => 'Invalid credentials.'])
             ->assertSessionHasErrors(['login_hint' => '4 attempts left before a 15-minute lock.']);
 
         $this->assertGuest();
@@ -209,7 +211,7 @@ class SecurityCenterTest extends TestCase
     public function test_an_unknown_email_gets_the_same_message_but_is_logged_as_unknown(): void
     {
         $this->from('/login')->post('/login', ['email' => 'nobody@laundry.test', 'password' => 'nope'])
-            ->assertSessionHasErrors(['login' => 'Incorrect email or password.']);
+            ->assertSessionHasErrors(['login' => 'Invalid credentials.']);
 
         $this->assertDatabaseHas('login_events', ['event' => 'failed', 'reason' => 'unknown_email', 'email' => 'nobody@laundry.test', 'user_id' => null]);
     }
@@ -229,7 +231,7 @@ class SecurityCenterTest extends TestCase
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-1'])->assertSessionHasErrors(['login_hint' => '2 attempts left before a 10-minute lock.']);
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-2']);
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-3'])
-            ->assertSessionHasErrors(['login' => 'Too many failed attempts.', 'login_hint' => 'This account is locked. Try again in 10 minutes.']);
+            ->assertSessionHasErrors(['login' => 'Too many failed attempts.', 'login_hint' => 'Sign-in is locked for now. Try again in 10 minutes, or ask an Admin.']);
 
         // Even the right password is refused while locked.
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'password'])
@@ -241,12 +243,13 @@ class SecurityCenterTest extends TestCase
         $this->assertStringContainsString('awa@laundry.test', Notification::where('title', 'Account locked')->value('body'));
     }
 
-    public function test_a_deactivated_account_is_refused_before_signing_in(): void
+    public function test_a_deactivated_account_is_refused_before_signing_in_with_the_same_message(): void
     {
         $user = User::factory()->create(['email' => 'gone@laundry.test', 'is_active' => false]);
 
         $this->post('/login', ['email' => 'gone@laundry.test', 'password' => 'password'])
-            ->assertSessionHasErrors(['login' => 'This account has been deactivated. Contact an administrator.']);
+            // Same answer as a wrong password; the real reason is only in the log.
+            ->assertSessionHasErrors(['login' => 'Invalid credentials.']);
 
         $this->assertGuest();
         $this->assertDatabaseHas('login_events', ['event' => 'failed', 'reason' => 'deactivated', 'user_id' => $user->id]);
@@ -288,7 +291,7 @@ class SecurityCenterTest extends TestCase
         $this->assertStringNotContainsString('autofocus', $input($html, 'email'));
         $this->assertStringContainsString('aria-invalid="true"', $input($html, 'password'));
         $this->assertStringContainsString('autofocus', $input($html, 'password'));
-        $this->assertStringContainsString('Check your email and password, then try again.', $html);
+        $this->assertStringContainsString('Check your email and password, and that Caps Lock is off.', $html);
 
         // Missing email: cursor in the email field.
         $this->post('/login', ['email' => '', 'password' => 'x']);
@@ -456,7 +459,7 @@ class SecurityCenterTest extends TestCase
     {
         // Defaults: 8 chars (8) + expiry (10) + history (10) + lockout (10)
         // + 120-min idle (6) + quiet day (10) = 54.
-        $default = \App\Support\SecurityScore::calculate(0, 0);
+        $default = SecurityScore::calculate(0, 0);
         $this->assertSame(54, $default['score']);
         $this->assertSame('Weak', $default['password_strength']);
         $this->assertSame('Low', $default['suspicious']);
@@ -470,13 +473,13 @@ class SecurityCenterTest extends TestCase
         $this->security('password_block_breached', 'true', 'boolean');
         $this->security('idle_timeout_minutes', '60');
 
-        $strong = \App\Support\SecurityScore::calculate(0, 0);
+        $strong = SecurityScore::calculate(0, 0);
         $this->assertSame(90, $strong['score']);
         $this->assertSame('Excellent', $strong['password_strength']);
         $this->assertSame('good', $strong['tone']);
 
         // A lockout in the last day costs the activity points.
-        $busy = \App\Support\SecurityScore::calculate(3, 1);
+        $busy = SecurityScore::calculate(3, 1);
         $this->assertSame(80, $busy['score']);
         $this->assertSame('High', $busy['suspicious']);
     }
@@ -502,7 +505,7 @@ class SecurityCenterTest extends TestCase
 
     public function test_every_preset_can_be_saved_as_is(): void
     {
-        foreach (\App\Support\SecurityPolicy::PRESETS as $key => $preset) {
+        foreach (SecurityPolicy::PRESETS as $key => $preset) {
             $payload = ['group' => 'security', 'policy_mode' => 'create'];
 
             foreach ($preset['values'] as $field => $value) {
@@ -519,7 +522,7 @@ class SecurityCenterTest extends TestCase
                 ->assertSessionHasNoErrors()
                 ->assertSessionHas('status', 'Password policy created.');
 
-            $this->assertSame($preset['values'], \App\Support\SecurityPolicy::currentValues(), "Preset [{$key}] should be stored exactly.");
+            $this->assertSame($preset['values'], SecurityPolicy::currentValues(), "Preset [{$key}] should be stored exactly.");
         }
     }
 

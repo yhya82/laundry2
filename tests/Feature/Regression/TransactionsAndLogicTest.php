@@ -2,7 +2,7 @@
 
 /*
 | TRANSACTIONS & BUSINESS LOGIC -- money, deletes, and state changes must
-| stay consistent. A failure is a finding.
+| stay consistent. A failure means a fixed problem has come back.
 */
 
 use App\Models\Customer;
@@ -12,7 +12,6 @@ use App\Models\LaundryPackage;
 use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\SubscriptionPackage;
-use App\Models\User;
 use App\Support\CollectionScheduler;
 use Livewire\Livewire;
 
@@ -26,7 +25,7 @@ it('does not silently keep the money when a paid order is cancelled', function (
 
     $order->refresh();
     $refundedOrCredited = $order->status !== 'cancelled'
-        || \DB::table('refunds')->exists()
+        || DB::table('refunds')->exists()
         || $order->customer->fresh()->store_credit_balance > 0;
 
     expect($refundedOrCredited)->toBeTrue('order cancelled with GMD 200 paid and no refund / credit / block');
@@ -130,7 +129,7 @@ it('wraps a user deactivation and its sign-out in one step', function () {
 });
 
 it('keeps the database triggers in place (business rules live there)', function () {
-    $triggers = collect(\DB::select('SHOW TRIGGERS'))->pluck('Trigger');
+    $triggers = collect(DB::select('SHOW TRIGGERS'))->pluck('Trigger');
 
     expect($triggers->count())->toBeGreaterThan(10)
         ->and($triggers)->toContain('trg_payments_cap_guard');

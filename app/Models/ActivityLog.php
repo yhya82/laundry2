@@ -25,6 +25,7 @@ class ActivityLog extends Model
         ];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function causer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'causer_id');

@@ -43,6 +43,8 @@ class UpdateSubscriptionRequest extends FormRequest
                 'required',
                 'integer',
                 'min:1',
+                // Far above any real cycle; stops garbage overflowing the column.
+                'max:10000',
             ],
         ];
     }
@@ -50,11 +52,9 @@ class UpdateSubscriptionRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'collections_per_month.min' =>
-                'A subscription must have at least 1 collection per month.',
+            'collections_per_month.min' => 'A subscription must have at least 1 collection per month.',
 
-            'collections_per_month.max' =>
-                'A subscription cannot have more than 4 collections per month.',
+            'collections_per_month.max' => 'A subscription cannot have more than 4 collections per month.',
         ];
     }
 }

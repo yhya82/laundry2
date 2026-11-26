@@ -17,7 +17,7 @@ class StoreDamageRecordRequest extends FormRequest
         return [
             'damage_type_id' => ['required', 'exists:damage_types,id'],
             'item_description' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:2000'],
             'photo' => ['nullable', 'image', 'max:4096'],
         ];
     }

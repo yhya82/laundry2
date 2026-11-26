@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Payment;
-use App\Models\Setting;
 use App\Models\SubscriptionCycle;
+use App\Support\Money;
 use App\Support\OrderPaymentRecorder;
 use App\Support\SubscriptionCyclePaymentRecorder;
 use Illuminate\Http\RedirectResponse;
@@ -47,18 +47,13 @@ class PaymentController extends Controller
      */
     public function record(Request $request, Order $order, OrderPaymentRecorder $recorder, SubscriptionCyclePaymentRecorder $cycleRecorder): RedirectResponse
     {
-        // Mirrors OrderController::ensureOrderAccessible() -- paying an order
-        // is as much "acting on it" as advancing or cancelling it, so it
-        // needs the same assignment boundary.
-        $assignmentEnabled = Setting::get('order.assignment_enabled', 'false') === 'true';
-
-        if ($assignmentEnabled && ! auth()->user()->can('orders.assign') && $order->assigned_to !== auth()->id()) {
-            abort(403, 'This order is not assigned to you.');
-        }
+        // Paying an order is as much "acting on it" as advancing or
+        // cancelling it, so it has the same assignment boundary.
+        abort_unless($order->isAccessibleBy(auth()->user()), 403, 'This order is not assigned to you.');
 
         $validated = $request->validate([
-            'credit_applied' => ['nullable', 'numeric', 'min:0'],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'credit_applied' => ['nullable', 'numeric', 'min:0', Money::maxRule()],
+            'amount' => ['required', 'numeric', 'min:0', Money::maxRule()],
             'method' => [$request->float('amount') > 0 ? 'required' : 'nullable', 'in:cash,wave,aps,other'],
             'method_note' => ['required_if:method,other', 'nullable', 'string', 'max:255'],
         ]);
@@ -94,8 +89,8 @@ class PaymentController extends Controller
     public function recordForCycle(Request $request, SubscriptionCycle $subscriptionCycle, SubscriptionCyclePaymentRecorder $recorder): RedirectResponse
     {
         $validated = $request->validate([
-            'credit_applied' => ['nullable', 'numeric', 'min:0'],
-            'amount' => ['required', 'numeric', 'min:0'],
+            'credit_applied' => ['nullable', 'numeric', 'min:0', Money::maxRule()],
+            'amount' => ['required', 'numeric', 'min:0', Money::maxRule()],
             'method' => [$request->float('amount') > 0 ? 'required' : 'nullable', 'in:cash,wave,aps,other'],
             'method_note' => ['required_if:method,other', 'nullable', 'string', 'max:255'],
         ]);

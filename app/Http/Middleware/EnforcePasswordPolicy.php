@@ -19,7 +19,11 @@ class EnforcePasswordPolicy
     {
         $user = $request->user();
 
-        if ($user && $user->needsPasswordChange() && ! $request->routeIs(...self::ALLOWED_ROUTES)) {
+        // password_below_policy: set at sign-in when their password was made
+        // before the policy was tightened (LoginRequest::authenticate).
+        $mustChange = $user && ($user->needsPasswordChange() || $request->session()->get('password_below_policy'));
+
+        if ($mustChange && ! $request->routeIs(...self::ALLOWED_ROUTES)) {
             return redirect()->route('password.change');
         }
 

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\ActivityLog;
 use App\Models\Customer;
 use App\Models\LaundryPackage;
-use App\Models\LoginEvent;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\Numbering;

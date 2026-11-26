@@ -20,11 +20,13 @@ class SubscriptionCycle extends Model
         ];
     }
 
+    /** @return BelongsTo<Subscription, $this> */
     public function subscription(): BelongsTo
     {
         return $this->belongsTo(Subscription::class);
     }
 
+    /** @return HasMany<Collection, $this> */
     public function collections(): HasMany
     {
         return $this->hasMany(Collection::class);
@@ -34,6 +36,8 @@ class SubscriptionCycle extends Model
      * Payments belong to the cycle directly (payments.subscription_id +
      * subscription_cycle_id), not to any one collection's order -- every
      * collection in the cycle draws against the same shared balance.
+     *
+     * @return HasMany<Payment, $this>
      */
     public function payments(): HasMany
     {
@@ -130,58 +134,54 @@ class SubscriptionCycle extends Model
             $this->update(['ends_on' => now()->toDateString()]);
         }
     }
-    //checks if the collection is the last scheduled collection in the cycle.
-    
-    
-/**
- * Determine whether this is the final unresolved collection in the cycle.
- *
- * Supports both scheduled collections (with dates) and non-scheduled
- * collections (without dates).
- */
-/**
- * Determine whether this is the final unresolved collection in the cycle.
- *
- * Supports both scheduled and non-scheduled collections.
- */
+    // checks if the collection is the last scheduled collection in the cycle.
 
-public function isLastScheduledCollection(Collection $collection): bool
-{
-    if ((int) $collection->subscription_cycle_id !== (int) $this->id) {
-        return false;
-    }
+    /**
+     * Determine whether this is the final unresolved collection in the cycle.
+     *
+     * Supports both scheduled collections (with dates) and non-scheduled
+     * collections (without dates).
+     */
+    /**
+     * Determine whether this is the final unresolved collection in the cycle.
+     *
+     * Supports both scheduled and non-scheduled collections.
+     */
+    public function isLastScheduledCollection(Collection $collection): bool
+    {
+        if ((int) $collection->subscription_cycle_id !== (int) $this->id) {
+            return false;
+        }
 
-    // Cancelled collection slots cannot be the final pickup.
-    if (in_array($collection->status, ['cancelled', 'subscription_cancelled'], true)) {
-        return false;
-    }
+        // Cancelled collection slots cannot be the final pickup.
+        if (in_array($collection->status, ['cancelled', 'subscription_cancelled'], true)) {
+            return false;
+        }
 
-    // The current collection must have an order that has not yet been picked up.
-    $currentOrderIsPendingPickup = $collection->orders()
-        ->whereNotIn('status', ['collection', 'cancelled'])
-        ->exists();
-
-    if (! $currentOrderIsPendingPickup) {
-        return false;
-    }
-
-    // No other collection slot may remain available or have an order awaiting pickup.
-    return ! $this->collections()
-        ->where('id', '!=', $collection->id)
-        ->where(function ($query) {
-            $query
-                // An unused, non-cancelled collection slot is still available.
-                ->whereDoesntHave('orders')
-                ->whereNotIn('status', ['cancelled', 'subscription_cancelled']);
-        })
-        ->exists()
-        && ! $this->collections()
-            ->where('id', '!=', $collection->id)
-            ->whereHas('orders', function ($query) {
-                $query->whereNotIn('status', ['collection', 'cancelled']);
-            })
+        // The current collection must have an order that has not yet been picked up.
+        $currentOrderIsPendingPickup = $collection->orders()
+            ->whereNotIn('status', ['collection', 'cancelled'])
             ->exists();
-}
 
+        if (! $currentOrderIsPendingPickup) {
+            return false;
+        }
 
+        // No other collection slot may remain available or have an order awaiting pickup.
+        return ! $this->collections()
+            ->where('id', '!=', $collection->id)
+            ->where(function ($query) {
+                $query
+                    // An unused, non-cancelled collection slot is still available.
+                    ->whereDoesntHave('orders')
+                    ->whereNotIn('status', ['cancelled', 'subscription_cancelled']);
+            })
+            ->exists()
+            && ! $this->collections()
+                ->where('id', '!=', $collection->id)
+                ->whereHas('orders', function ($query) {
+                    $query->whereNotIn('status', ['collection', 'cancelled']);
+                })
+                ->exists();
+    }
 }

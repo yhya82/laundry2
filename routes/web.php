@@ -15,9 +15,9 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
-use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SecurityController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SubscriptionPackageController;
 use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\UserController;
@@ -45,7 +45,6 @@ Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('aut
 Route::middleware('auth')->group(function () use ($builtRoutes) {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::patch('/theme', [ThemeController::class, 'update'])->name('theme.update');
 
@@ -116,6 +115,7 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
     Route::middleware('permission:orders.view')->group(function () {
         Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
         Route::get('/orders/{order}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt');
+        Route::post('/orders/{order}/receipt/printed', [OrderController::class, 'receiptPrinted'])->name('orders.receipt.printed');
     });
 
     Route::middleware('permission:orders.manage')->group(function () {
@@ -125,8 +125,8 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
         Route::get('/washing-machines/status', [WashingMachineController::class, 'status'])->name('washingMachines.status');
         Route::post('/orders/{order}/advance', [OrderController::class, 'advance'])->name('orders.advance');
         Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
-        Route::post('/orders/{order}/payments', [PaymentController::class, 'record'])->name('orders.payments.record');
-        Route::post('/subscription-cycles/{subscriptionCycle}/payments', [PaymentController::class, 'recordForCycle'])->name('subscriptionCycles.payments.record');
+        Route::post('/orders/{order}/payments', [PaymentController::class, 'record'])->middleware('permission:payments.manage')->name('orders.payments.record');
+        Route::post('/subscription-cycles/{subscriptionCycle}/payments', [PaymentController::class, 'recordForCycle'])->middleware('permission:payments.manage')->name('subscriptionCycles.payments.record');
     });
 
     // Separate from orders.manage -- who can see every order and hand work
@@ -255,5 +255,4 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
     }
 });
 
-require __DIR__.'/auth.php'; 
-  
+require __DIR__.'/auth.php';

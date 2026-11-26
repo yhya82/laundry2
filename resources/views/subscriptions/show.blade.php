@@ -317,7 +317,7 @@
                                 </td>
                                 <td class="py-2.5 text-right">
                                     @if ($cycle->balanceDue() > 0)
-                                        @can('orders.manage')
+                                        @can('payments.manage')
                                             <button type="button" @click="$dispatch('open-panel', 'record-cycle-payment-{{ $cycle->id }}')" class="inline-flex items-center gap-1 bg-critical-soft text-critical text-xs font-semibold px-2.5 py-1 rounded-full hover:bg-critical hover:text-white transition-colors">
                                                 Pay
                                             </button>
@@ -348,7 +348,7 @@
                             @endif
                         </div>
                         @if ($cycle->balanceDue() > 0)
-                            @can('orders.manage')
+                            @can('payments.manage')
                                 <button type="button" @click="$dispatch('open-panel', 'record-cycle-payment-{{ $cycle->id }}')" class="inline-flex items-center gap-1 bg-critical-soft text-critical text-xs font-semibold px-2.5 py-1 rounded-full hover:bg-critical hover:text-white transition-colors">
                                     Pay
                                 </button>
@@ -362,7 +362,7 @@
         </div>
     </div>
 
-    @can('orders.manage')
+    @can('payments.manage')
         @foreach ($subscription->cycles as $cycle)
             @if ($cycle->balanceDue() > 0)
                 <x-slide-panel name="record-cycle-payment-{{ $cycle->id }}" title="Record Payment" :open="$errors->any() && (int) old('subscription_cycle_id') === $cycle->id">

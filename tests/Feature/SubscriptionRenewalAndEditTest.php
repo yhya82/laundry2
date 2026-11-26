@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Collection;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Subscription;
@@ -395,7 +396,7 @@ class SubscriptionRenewalAndEditTest extends TestCase
 
         $component = Livewire::test('laundry-terminal', ['customerId' => $subscription->customer_id]);
 
-        $pickedCycleId = \App\Models\Collection::find($component->get('collectionId'))->subscription_cycle_id;
+        $pickedCycleId = Collection::find($component->get('collectionId'))->subscription_cycle_id;
         $this->assertSame($newCycle->id, $pickedCycleId);
     }
 }

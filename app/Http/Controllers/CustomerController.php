@@ -7,6 +7,7 @@ use App\Models\Collection;
 use App\Models\Customer;
 use App\Models\SubscriptionCycle;
 use App\Models\SubscriptionPackage;
+use App\Services\CustomerBalanceService;
 use App\Support\PhoneNumber;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -94,7 +95,7 @@ class CustomerController extends Controller
         // debt the way an ordinary unpaid order or unpaid cycle is.
         $stats['balanceDue'] = $orders->filter(fn ($order) => $order->status !== 'cancelled')->sum(fn ($order) => $order->balanceDue())
             + $unpaidCycles->sum(fn ($cycle) => $cycle->balanceDue());
-            $hasOutstandingBalance = $stats['balanceDue'] > 0;
+        $hasOutstandingBalance = $stats['balanceDue'] > 0;
 
         // Every order still owing something, oldest first -- each gets its
         // own quick-pay action on the profile rather than steering staff
@@ -221,8 +222,20 @@ class CustomerController extends Controller
      * Soft delete -- orders, subscriptions, and payment history all still
      * reference this customer, so the row stays, just hidden from listings.
      */
-    public function destroy(Customer $customer): RedirectResponse
+    public function destroy(Customer $customer, CustomerBalanceService $balances): RedirectResponse
     {
+        // Deleting hides the customer from every list -- their debt and
+        // their live subscription would quietly disappear with them.
+        $owed = $balances->outstandingTotal($customer);
+
+        if ($owed > 0) {
+            return back()->withErrors(['customer' => "{$customer->full_name} still owes GMD ".number_format($owed, 2).'. Settle it before deleting them.']);
+        }
+
+        if ($customer->subscriptions()->whereIn('status', ['active', 'paused'])->exists()) {
+            return back()->withErrors(['customer' => "{$customer->full_name} has an active or paused subscription. Cancel it before deleting them."]);
+        }
+
         $customer->delete();
 
         return redirect()->route('customers.index')->with('status', 'Customer deleted.');

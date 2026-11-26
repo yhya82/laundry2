@@ -2,11 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\ClothingItem;
 use App\Models\Customer;
 use App\Models\LaundryPackage;
 use App\Models\Order;
 use App\Models\Setting;
+use App\Models\Subscription;
+use App\Models\SubscriptionCycle;
+use App\Models\SubscriptionPackage;
 use App\Models\User;
+use App\Models\WashingMachine;
+use App\Support\CollectionScheduler;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -112,7 +118,7 @@ class SecurityRegressionTest extends TestCase
         // Advancing into 'wash' now requires a washing_machine_id -- that
         // used to only apply one stage later (sorting -> washing); 'wash'
         // absorbs it since it's the very next stage from 'received' now.
-        $machine = \App\Models\WashingMachine::factory()->create();
+        $machine = WashingMachine::factory()->create();
 
         $this->get(route('orders.show', $order))->assertOk();
         $this->post(route('orders.advance', $order), ['washing_machine_id' => $machine->id])->assertRedirect();
@@ -250,11 +256,11 @@ class SecurityRegressionTest extends TestCase
         $this->actingAs($admin);
 
         $customer = Customer::factory()->subscription()->create();
-        $subPackage = \App\Models\SubscriptionPackage::factory()->create();
+        $subPackage = SubscriptionPackage::factory()->create();
         LaundryPackage::factory()->create();
-        $clothingItem = \App\Models\ClothingItem::factory()->create();
+        $clothingItem = ClothingItem::factory()->create();
 
-        $subscription = \App\Models\Subscription::create([
+        $subscription = Subscription::create([
             'customer_id' => $customer->id,
             'subscription_package_id' => $subPackage->id,
             'status' => 'active',
@@ -263,13 +269,13 @@ class SecurityRegressionTest extends TestCase
             'collection_type' => 'non_scheduled',
             'max_clothes_per_cycle' => 2,
         ]);
-        $cycle = \App\Models\SubscriptionCycle::create([
+        $cycle = SubscriptionCycle::create([
             'subscription_id' => $subscription->id,
             'starts_on' => now(),
             'monthly_price_snapshot' => 300,
             'max_clothes_snapshot' => 2,
         ]);
-        \App\Support\CollectionScheduler::generateCollections($subscription, $cycle, 'non_scheduled', now(), 1);
+        CollectionScheduler::generateCollections($subscription, $cycle, 'non_scheduled', now(), 1);
         $collection = $subscription->collections()->first();
 
         $component = Livewire::test('laundry-terminal', ['collectionId' => $collection->id])

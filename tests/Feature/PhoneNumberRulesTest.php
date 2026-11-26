@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\Order;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Numbering;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -131,8 +133,8 @@ class PhoneNumberRulesTest extends TestCase
 
     public function test_the_collection_stand_in_phone_follows_the_same_rules(): void
     {
-        $order = \App\Models\Order::create([
-            'order_number' => \App\Support\Numbering::nextOrderNumber(),
+        $order = Order::create([
+            'order_number' => Numbering::nextOrderNumber(),
             'customer_id' => Customer::factory()->create()->id,
             'order_source' => 'walk_in',
             'subtotal' => 0, // nothing owed, so no payment step

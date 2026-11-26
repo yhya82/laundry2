@@ -9,6 +9,7 @@ class Receipt extends Model
 {
     protected $fillable = ['order_id', 'receipt_number', 'reprint_count'];
 
+    /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);

@@ -39,26 +39,31 @@ class DamageRecord extends Model
         'photo_path',
     ];
 
+    /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
     }
 
+    /** @return BelongsTo<DamageType, $this> */
     public function damageType(): BelongsTo
     {
         return $this->belongsTo(DamageType::class);
     }
 
+    /** @return HasOne<DamageResolution, $this> */
     public function resolution(): HasOne
     {
         return $this->hasOne(DamageResolution::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function reportedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'reported_by');
     }
 
+    /** @return HasMany<DamageStatusHistory, $this> */
     public function statusHistory(): HasMany
     {
         return $this->hasMany(DamageStatusHistory::class);

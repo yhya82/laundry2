@@ -10,6 +10,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionPackage;
 use App\Models\User;
 use App\Support\CollectionScheduler;
+use App\Support\Numbering;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -71,7 +72,7 @@ class ReceiptPrinterTest extends TestCase
             ->assertSeeHtml('href="'.route('orders.show', $order).'"');
 
         // Printing happens client-side from the on-screen paper -- the
-        // reprint counter (bumped only by /orders/{id}/receipt) is untouched.
+        // reprint counter (bumped only when the receipt page reports a real print) is untouched.
         $this->assertSame(0, $order->receipt->fresh()->reprint_count);
     }
 
@@ -150,6 +151,28 @@ class ReceiptPrinterTest extends TestCase
             ->assertSee('.rcpt-row', false)
             ->assertSeeInOrder([$order->order_number, 'Lamin Ceesay', 'GMD 80.00']);
 
-        $this->assertSame(1, $order->receipt->fresh()->reprint_count, 'Opening the printable page still counts as a print.');
+        // Opening (or refreshing) the page is not a print...
+        $this->get(route('orders.receipt', $order));
+        $this->assertSame(0, $order->receipt->fresh()->reprint_count, 'Opening the printable page must not count as a print.');
+
+        // ...each real print is reported by the page and counted.
+        $this->post(route('orders.receipt.printed', $order))->assertOk()->assertJson(['reprint_count' => 1]);
+        $this->assertSame(1, $order->receipt->fresh()->reprint_count);
+    }
+
+    public function test_the_receipt_page_reports_real_prints(): void
+    {
+        $order = Order::create([
+            'order_number' => Numbering::nextOrderNumber(),
+            'customer_id' => Customer::factory()->create()->id,
+            'order_source' => 'walk_in',
+            'subtotal' => 50,
+        ]);
+
+        $this->get(route('orders.receipt', $order))
+            ->assertOk()
+            ->assertSee("addEventListener('afterprint'", false)
+            // Written with @json, so the slashes are escaped.
+            ->assertSee(json_encode(route('orders.receipt.printed', $order)), false);
     }
 }

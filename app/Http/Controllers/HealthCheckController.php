@@ -103,7 +103,7 @@ class HealthCheckController extends Controller
         $free = @disk_free_space(storage_path());
         $total = @disk_total_space(storage_path());
 
-        if ($free === false || $total === false || $total === 0) {
+        if ($free === false || $total === false || $total <= 0) {
             return ['ok' => true, 'note' => 'could not read disk usage on this platform'];
         }
 

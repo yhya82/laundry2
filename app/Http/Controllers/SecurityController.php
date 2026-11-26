@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\SessionRevoker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
  * Settings → Security actions on signed-in devices. Admin role only (route
@@ -66,6 +67,6 @@ class SecurityController extends Controller
             'reason' => 'everyone_else',
         ]);
 
-        return back()->with('status', "Signed out {$count} other ".\Illuminate\Support\Str::plural('device', $count).'.');
+        return back()->with('status', "Signed out {$count} other ".Str::plural('device', $count).'.');
     }
 }

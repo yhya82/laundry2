@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\LoginEvent;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\DateInput;
+use App\Support\MediaStorage;
 use App\Support\PhoneNumber;
 use App\Support\SecurityPolicy;
 use App\Support\SecurityScore;
 use App\Support\UserAgent;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -74,8 +77,8 @@ class SettingsController extends Controller
             ->when($request->filled('ev_email'), fn ($q) => $q->where('email', 'like', '%'.$request->input('ev_email').'%'))
             ->when($request->filled('ev_ip'), fn ($q) => $q->where('ip_address', 'like', $request->input('ev_ip').'%'))
             ->when($request->filled('ev_reason'), fn ($q) => $q->where('reason', $request->input('ev_reason')))
-            ->when($request->filled('ev_from'), fn ($q) => $q->where('created_at', '>=', Carbon::parse($request->input('ev_from'))->startOfDay()))
-            ->when($request->filled('ev_to'), fn ($q) => $q->where('created_at', '<=', Carbon::parse($request->input('ev_to'))->endOfDay()))
+            ->when($evFrom = DateInput::parse($request->input('ev_from')), fn ($q) => $q->where('created_at', '>=', $evFrom->copy()->startOfDay()))
+            ->when($evTo = DateInput::parse($request->input('ev_to')), fn ($q) => $q->where('created_at', '<=', $evTo->copy()->endOfDay()))
             ->latest('id')
             ->paginate(25, ['*'], 'events_page')
             ->withQueryString();
@@ -138,7 +141,7 @@ class SettingsController extends Controller
      *    HOW someone without a live session left -- logged out themselves,
      *    signed out by an Admin, or the session simply expired.
      *
-     * @return array{rows: \Illuminate\Support\Collection, counts: array<string, int>}
+     * @return array{rows: Collection, counts: array<string, int>}
      */
     protected function peopleStatus(Request $request, int $lifetime): array
     {
@@ -312,7 +315,7 @@ class SettingsController extends Controller
         if ($request->hasFile('logo')) {
             // Same media disk as clothing photos (S3 when configured, else public).
             try {
-                $logoPath = \App\Support\MediaStorage::store($request->file('logo'), 'branding');
+                $logoPath = MediaStorage::store($request->file('logo'), 'branding');
             } catch (\RuntimeException $e) {
                 throw ValidationException::withMessages([
                     'logo' => 'Could not upload the logo -- storage is unavailable right now. Nothing was changed; try again once it\'s back.',

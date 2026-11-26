@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\DamageRecord;
 use App\Models\Expense;
 use App\Models\Payment;
+use App\Support\Csv;
+use App\Support\DateInput;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -15,9 +18,9 @@ class ReportController extends Controller
     {
         [$from, $to] = $this->range($request);
 
-        $revenue = Payment::where('status', '!=', 'refunded')
+        $revenue = Payment::netOfRefunds()
             ->whereBetween('created_at', [$from, $to])
-            ->selectRaw('DATE(created_at) as day, SUM(amount) as total, COUNT(*) as count')
+            ->selectRaw('DATE(payments.created_at) as day, SUM('.Payment::NET_AMOUNT.') as total, COUNT(*) as count')
             ->groupBy('day')
             ->orderBy('day')
             ->get();
@@ -45,6 +48,7 @@ class ReportController extends Controller
             'damageByStatus' => $damageByStatus,
             'expensesByCategory' => $expensesByCategory,
             'expensesTotal' => $expensesByCategory->sum(),
+            'rangeNotice' => $this->rangeNotice,
         ]);
     }
 
@@ -52,18 +56,24 @@ class ReportController extends Controller
     {
         [$from, $to] = $this->range($request);
 
-        $payments = Payment::with('order.customer', 'subscription.customer')
-            ->where('status', '!=', 'refunded')
-            ->whereBetween('created_at', [$from, $to])
-            ->orderBy('created_at')
+        // Net of refunds, like the Reports page: "Net" is what the payment
+        // really brought in (Amount minus Refunded).
+        $payments = Payment::netOfRefunds()
+            ->with('order.customer', 'subscription.customer')
+            ->select('payments.*')
+            ->selectRaw('COALESCE(payment_refunds.refunded, 0) as refunded_total')
+            ->whereBetween('payments.created_at', [$from, $to])
+            ->orderBy('payments.created_at')
             ->get();
 
-        return $this->csv('revenue', ['Date', 'Customer', 'Order', 'Method', 'Amount', 'Credit Applied', 'Status'], $payments->map(fn ($p) => [
+        return $this->csv('revenue', ['Date', 'Customer', 'Order', 'Method', 'Amount', 'Refunded', 'Net', 'Credit Applied', 'Status'], $payments->map(fn ($p) => [
             $p->created_at->format('Y-m-d H:i'),
             $p->order?->customer?->full_name ?? $p->subscription?->customer?->full_name ?? '—',
             $p->order?->order_number ?? '—',
             $p->method,
             number_format($p->amount, 2),
+            number_format((float) $p->refunded_total, 2),
+            number_format($p->amount - (float) $p->refunded_total, 2),
             number_format($p->credit_applied, 2),
             $p->status,
         ]));
@@ -114,32 +124,53 @@ class ReportController extends Controller
      * the range. "All" is just "since the business could plausibly have any
      * data" rather than a genuinely unbounded query.
      *
-     * @return array{0: \Carbon\Carbon, 1: \Carbon\Carbon}
+     * @return array{0: Carbon, 1: Carbon}
      */
+    /** Set by range() when a typed date couldn't be used; shown on the page. */
+    private ?string $rangeNotice = null;
+
     private function range(Request $request): array
     {
         if ($request->filled('from') || $request->filled('to')) {
-            $from = $request->filled('from') ? \Carbon\Carbon::parse($request->get('from'))->startOfDay() : now()->subDays(30)->startOfDay();
-            $to = $request->filled('to') ? \Carbon\Carbon::parse($request->get('to'))->endOfDay() : now()->endOfDay();
+            // Only real YYYY-MM-DD dates between 2000 and next year are used;
+            // anything else (typos, tampered links) falls back to the default
+            // instead of crashing the page.
+            $from = $this->date($request->get('from')) ?? now()->subDays(30);
+            $to = $this->date($request->get('to')) ?? now();
 
-            return [$from, $to];
+            if (($request->filled('from') && ! $this->date($request->get('from'))) || ($request->filled('to') && ! $this->date($request->get('to')))) {
+                $this->rangeNotice = 'A date in the filter wasn\'t a valid date, so the default was used instead.';
+            }
+
+            // Typed the wrong way round: just swap them.
+            if ($from->gt($to)) {
+                [$from, $to] = [$to, $from];
+            }
+
+            return [$from->copy()->startOfDay(), $to->copy()->endOfDay()];
         }
 
         return match ($request->get('period', 'month')) {
-            'all' => [\Carbon\Carbon::createFromDate(2000, 1, 1)->startOfDay(), now()->endOfDay()],
+            'all' => [Carbon::createFromDate(2000, 1, 1)->startOfDay(), now()->endOfDay()],
             'day' => [now()->startOfDay(), now()->endOfDay()],
             'year' => [now()->startOfYear(), now()->endOfYear()],
             default => [now()->startOfMonth(), now()->endOfMonth()],
         };
     }
 
+    private function date(mixed $value): ?Carbon
+    {
+        return DateInput::parse($value);
+    }
+
     private function csv(string $name, array $header, $rows): StreamedResponse
     {
         return response()->streamDownload(function () use ($header, $rows) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, $header);
+            // Csv::writeRow neutralises cells that spreadsheets would run as formulas.
+            Csv::writeRow($out, $header);
             foreach ($rows as $row) {
-                fputcsv($out, $row);
+                Csv::writeRow($out, $row);
             }
             fclose($out);
         }, $name.'-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);

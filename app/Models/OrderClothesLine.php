@@ -24,11 +24,13 @@ class OrderClothesLine extends Model
         ];
     }
 
+    /** @return BelongsTo<OrderPackageLine, $this> */
     public function packageLine(): BelongsTo
     {
         return $this->belongsTo(OrderPackageLine::class, 'order_package_line_id');
     }
 
+    /** @return BelongsTo<ClothingItem, $this> */
     public function clothingItem(): BelongsTo
     {
         return $this->belongsTo(ClothingItem::class);

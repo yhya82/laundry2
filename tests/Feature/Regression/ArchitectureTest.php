@@ -1,7 +1,7 @@
 <?php
 
 /*
-| CODE QUALITY -- architecture rules (Pest arch). A failure is a finding.
+| CODE QUALITY -- architecture rules (Pest arch). A failure means a fixed problem has come back.
 */
 
 arch('no debugging calls are left in the app')

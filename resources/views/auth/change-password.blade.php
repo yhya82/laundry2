@@ -1,10 +1,12 @@
 <x-guest-layout>
-    {{-- Where EnforcePasswordPolicy sends a temporary or expired password. --}}
+    {{-- Where EnforcePasswordPolicy sends a temporary, expired, or below-policy password. --}}
     <div class="mb-5">
         <h1 class="text-base font-semibold text-ink">Choose a new password</h1>
         <p class="text-sm text-ink-muted mt-1">
             @if ($reason === 'temporary')
                 Your password was set by an administrator. Choose your own before you continue.
+            @elseif ($reason === 'policy')
+                The password rules have been made stronger since you set yours. Choose a new one that meets them to continue.
             @else
                 Your password has expired. Choose a new one to continue.
             @endif

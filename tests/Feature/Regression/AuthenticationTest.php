@@ -2,7 +2,7 @@
 
 /*
 | AUTHENTICATION -- login, lockout, password reset, sessions.
-| Each test states the CORRECT behaviour; a failure is a finding.
+| Each test states the CORRECT behaviour; a failure means a fixed problem has come back.
 */
 
 use App\Models\User;
@@ -21,7 +21,7 @@ it('locks out one device that sprays a password across many different emails', f
     // After 30 failures in a row from one device, it should be slowed down
     // (429 or a "too many attempts" error) -- not signed straight in.
     expect(auth()->check())->toBeFalse('30 failed logins from one IP across different emails were never throttled');
-    $response->assertSessionHasErrors();
+    expect($response->status() === 429 || session('errors')?->has('login'))->toBeTrue();
 });
 
 it('really locks the ACCOUNT, not only the email+device pair', function () {

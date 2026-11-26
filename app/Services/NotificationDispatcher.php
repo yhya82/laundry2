@@ -64,7 +64,7 @@ class NotificationDispatcher
     protected function sendSms(?string $to, string $body): void
     {
         if (! $to) {
-            Log::info("Notification[sms] skipped -- customer has no phone number on file.");
+            Log::info('Notification[sms] skipped -- customer has no phone number on file.');
 
             return;
         }
@@ -84,7 +84,7 @@ class NotificationDispatcher
     protected function sendWhatsApp(?string $to, string $body): void
     {
         if (! $to) {
-            Log::info("Notification[whatsapp] skipped -- customer has no phone number on file.");
+            Log::info('Notification[whatsapp] skipped -- customer has no phone number on file.');
 
             return;
         }
@@ -104,7 +104,7 @@ class NotificationDispatcher
     protected function sendEmail(?string $to, string $title, string $body): void
     {
         if (! $to) {
-            Log::info("Notification[email] skipped -- customer has no email address on file.");
+            Log::info('Notification[email] skipped -- customer has no email address on file.');
 
             return;
         }

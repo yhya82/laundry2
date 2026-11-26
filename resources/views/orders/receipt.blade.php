@@ -36,5 +36,17 @@
     @include('orders._receipt-body', ['order' => $order])
 
     <button type="button" class="print-button no-print" onclick="window.print()">Print</button>
+
+    {{-- Count a reprint only when it's actually printed (the Print button OR
+         Ctrl+P both fire "afterprint"), not every time the page is opened. --}}
+    <script>
+        window.addEventListener('afterprint', function () {
+            fetch(@json(route('orders.receipt.printed', $order)), {
+                method: 'POST',
+                keepalive: true,
+                headers: { 'X-CSRF-TOKEN': @json(csrf_token()), 'Accept': 'application/json' },
+            });
+        });
+    </script>
 </body>
 </html>

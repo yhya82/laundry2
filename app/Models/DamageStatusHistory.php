@@ -13,11 +13,13 @@ class DamageStatusHistory extends Model
 
     protected $fillable = ['damage_record_id', 'from_status', 'to_status', 'changed_by', 'note'];
 
+    /** @return BelongsTo<DamageRecord, $this> */
     public function damageRecord(): BelongsTo
     {
         return $this->belongsTo(DamageRecord::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function changedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'changed_by');

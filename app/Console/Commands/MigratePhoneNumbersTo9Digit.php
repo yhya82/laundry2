@@ -108,6 +108,7 @@ class MigratePhoneNumbersTo9Digit extends Command
 
             if ($prefix === null) {
                 $skipped[] = "{$label} #{$record->id}: {$old} (leading digit '{$local[0]}' has no mapped prefix)";
+
                 continue;
             }
 

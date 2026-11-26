@@ -46,6 +46,10 @@ class PermissionsAndRolesSeeder extends Seeder
         'terminal.use',
         'orders.view',
         'orders.manage',
+        // Taking money at the till (terminal checkout, Pay balance, recording
+        // payments and paid collections). A separate permission so it can be
+        // taken away from a role without stopping order processing.
+        'payments.manage',
         'subscriptions.view',
         'collections.view',
         'collections.manage',

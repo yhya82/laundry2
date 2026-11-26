@@ -141,7 +141,7 @@ return new class extends Migration
             END
         ");
 
-        DB::unprepared("
+        DB::unprepared('
             CREATE TRIGGER trg_orders_status_history_log
             AFTER UPDATE ON orders
             FOR EACH ROW
@@ -151,7 +151,7 @@ return new class extends Migration
                     VALUES (NEW.id, OLD.status, NEW.status, @current_user_id, NOW());
                 END IF;
             END
-        ");
+        ');
 
         // A subscription can only be created for a customer already typed 'subscription'.
         DB::unprepared("
@@ -275,14 +275,14 @@ return new class extends Migration
             END
         ");
 
-        DB::unprepared("
+        DB::unprepared('
             CREATE TRIGGER trg_credit_transactions_apply_balance
             AFTER INSERT ON credit_transactions
             FOR EACH ROW
             BEGIN
                 UPDATE customers SET store_credit_balance = NEW.balance_after WHERE id = NEW.customer_id;
             END
-        ");
+        ');
     }
 
     /**

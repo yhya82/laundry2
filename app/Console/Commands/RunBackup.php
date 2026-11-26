@@ -90,7 +90,7 @@ class RunBackup extends Command
 
     protected function dump(array $connection, string $dumpPath): void
     {
-        $binary = env('MYSQLDUMP_PATH', 'mysqldump');
+        $binary = config('laundry.backup.mysqldump_path', 'mysqldump');
 
         $process = new Process([
             $binary,
@@ -154,7 +154,7 @@ class RunBackup extends Command
         }
 
         try {
-            Mail::raw("Backup failed on ".config('app.name').":\n\n{$message}", function ($mail) use ($to) {
+            Mail::raw('Backup failed on '.config('app.name').":\n\n{$message}", function ($mail) use ($to) {
                 $mail->to($to)->subject('[ABC Laundry] Backup failed');
             });
         } catch (\Throwable $e) {

@@ -213,7 +213,7 @@ new class extends Component
                             <td class="px-4 py-3">
                                 <div class="flex items-center justify-end gap-2">
                                     @if ($paymentStatus !== 'paid' && $due > 0)
-                                        @can('orders.manage')
+                                        @can('payments.manage')
                                             <button type="button" @click="$dispatch('open-panel', 'record-payment-{{ $order->id }}')" title="Record Payment" class="h-8 px-3 rounded-lg bg-accent text-white flex items-center justify-center text-xs font-semibold hover:opacity-90 transition-opacity">
                                                 Pay
                                             </button>
@@ -292,7 +292,7 @@ new class extends Component
                         @endcan
                     </div>
                 @endif
-                @php $showPayButton = $paymentStatus !== 'paid' && $due > 0 && auth()->user()->can('orders.manage'); @endphp
+                @php $showPayButton = $paymentStatus !== 'paid' && $due > 0 && auth()->user()->can('payments.manage'); @endphp
                 @if ($showPayButton || $order->receipt)
                     <div class="flex items-stretch border-t border-line mt-3 pt-3 gap-3">
                         @if ($showPayButton)
@@ -318,7 +318,7 @@ new class extends Component
 
     <div class="mt-4">{{ $this->orders->links() }}</div>
 
-    @can('orders.manage')
+    @can('payments.manage')
         @foreach ($this->orders as $order)
             @php $panelDue = $order->combinedBalanceDue(); @endphp
             @if ($panelDue > 0)

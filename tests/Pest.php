@@ -7,21 +7,23 @@ use App\Support\Numbering;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
+use Tests\TestCase;
 
 /*
 |--------------------------------------------------------------------------
 | Pest
 |--------------------------------------------------------------------------
-| The existing class-based tests (tests/Feature, tests/Unit) are untouched;
-| Pest runs them as they are. tests/Audit holds the Pest audit suite: every
-| test there asserts what CORRECT behaviour should be, so a failure is a
-| finding. Run it with:  vendor/bin/pest tests/Audit
+| The class-based tests (tests/Feature, tests/Unit) run as they are.
+| tests/Feature/Regression holds the regression guards from the 2026-11-25
+| security audit: each test states the CORRECT behaviour for a problem that
+| was found and fixed, so a failure means it has come back. They run with
+| every `php artisan test`.
 */
 
-pest()->extend(Tests\TestCase::class)
+pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->beforeEach(fn () => $this->seed(PermissionsAndRolesSeeder::class))
-    ->in('Audit');
+    ->in('Feature/Regression');
 
 function userWithRole(string $role, array $attributes = []): User
 {

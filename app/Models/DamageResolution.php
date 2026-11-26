@@ -14,11 +14,13 @@ class DamageResolution extends Model
         return ['amount' => 'decimal:2'];
     }
 
+    /** @return BelongsTo<DamageRecord, $this> */
     public function damageRecord(): BelongsTo
     {
         return $this->belongsTo(DamageRecord::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function resolvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'resolved_by');

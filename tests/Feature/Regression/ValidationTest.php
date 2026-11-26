@@ -2,7 +2,7 @@
 
 /*
 | DATA INPUT & VALIDATION -- bad input must give a clear error, never a
-| crash (500) or silently wrong data. A failure is a finding.
+| crash (500) or silently wrong data. A failure means a fixed problem has come back.
 */
 
 use App\Models\Customer;
@@ -44,7 +44,7 @@ it('handles nonsense report dates without crashing', function (string $query) {
 ]);
 
 it('handles nonsense report dates on the CSV exports too', function () {
-    expect($this->get('/reports/export/revenue?from=banana')->status())->not->toBe(500);
+    $this->get('/reports/export/revenue?from=banana')->assertOk();
 });
 
 it('escapes customer names on the page (no stored XSS)', function () {

@@ -24,9 +24,7 @@ use Illuminate\Support\Facades\DB;
  */
 class SubscriptionCreationService
 {
-    public function __construct(protected CustomerBalanceService $balanceService)
-    {
-    }
+    public function __construct(protected CustomerBalanceService $balanceService) {}
 
     /**
      * Runs in its own transaction, or as a savepoint inside the caller's

@@ -7,8 +7,10 @@ use App\Models\Customer;
 use App\Models\DamageType;
 use App\Models\LaundryPackage;
 use App\Models\Order;
+use App\Models\Refund;
 use App\Models\SubscriptionPackage;
 use App\Models\User;
+use App\Models\WashingMachine;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -65,7 +67,7 @@ class WorkflowsTest extends TestCase
         $this->actingAs($this->admin);
         foreach (['wash', 'completed'] as $expectedStatus) {
             $payload = $expectedStatus === 'wash'
-                ? ['washing_machine_id' => \App\Models\WashingMachine::factory()->create()->id]
+                ? ['washing_machine_id' => WashingMachine::factory()->create()->id]
                 : [];
 
             $response = $this->post(route('orders.advance', $order), $payload);
@@ -223,7 +225,7 @@ class WorkflowsTest extends TestCase
         $this->assertEquals(0.0, Order::find($orderId)->balanceDue());
 
         // The 150 payment is refunded 40; status should flip to partially_refunded.
-        \App\Models\Refund::create(['payment_id' => $payment->id, 'amount' => 40, 'refunded_by' => $this->admin->id]);
+        Refund::create(['payment_id' => $payment->id, 'amount' => 40, 'refunded_by' => $this->admin->id]);
         $payment->refresh();
         $this->assertSame('partially_refunded', $payment->status);
     }

@@ -4,8 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\Setting;
+use App\Models\Subscription;
 use App\Models\SubscriptionPackage;
 use App\Models\User;
+use App\Services\CustomerBalanceService;
+use App\Services\SubscriptionCreationException;
+use App\Services\SubscriptionCreationService;
 use Carbon\Carbon;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -195,7 +199,7 @@ class SubscriptionTerminalPanelTest extends TestCase
     public function test_a_customer_with_a_paused_subscription_is_told_to_resume_it_not_offered_setup(): void
     {
         $customer = Customer::factory()->subscription()->create();
-        \App\Models\Subscription::create([
+        Subscription::create([
             'customer_id' => $customer->id,
             'subscription_package_id' => $this->package->id,
             'status' => 'paused',
@@ -230,14 +234,14 @@ class SubscriptionTerminalPanelTest extends TestCase
         // Lets the real service write the subscription and its first cycle,
         // then fails -- the worst moment, with every row already inserted.
         $this->app->instance(
-            \App\Services\SubscriptionCreationService::class,
-            new class(app(\App\Services\CustomerBalanceService::class)) extends \App\Services\SubscriptionCreationService
+            SubscriptionCreationService::class,
+            new class(app(CustomerBalanceService::class)) extends SubscriptionCreationService
             {
-                public function create(Customer $customer, array $plan): \App\Models\Subscription
+                public function create(Customer $customer, array $plan): Subscription
                 {
                     parent::create($customer, $plan);
 
-                    throw new \App\Services\SubscriptionCreationException('Simulated failure after insert.', 'test');
+                    throw new SubscriptionCreationException('Simulated failure after insert.', 'test');
                 }
             }
         );

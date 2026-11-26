@@ -4,12 +4,11 @@ namespace App\Console\Commands;
 
 use App\Models\Backup;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
 use function Laravel\Prompts\select;
-
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Restoring overwrites the target database wholesale -- there is no partial
@@ -48,7 +47,7 @@ class RestoreBackup extends Command
         $this->warn('This will PERMANENTLY OVERWRITE the database below with the contents of the backup.');
         $this->line("  Target database: {$connection['database']}");
         $this->line("  Target host:     {$connection['host']}");
-        $this->line("  Backup file:     {$backup->filename} (".$backup->created_at->format('Y-m-d H:i:s').")");
+        $this->line("  Backup file:     {$backup->filename} (".$backup->created_at->format('Y-m-d H:i:s').')');
         $this->newLine();
 
         $typed = $this->ask("Type the database name ({$connection['database']}) to confirm");
@@ -129,7 +128,7 @@ class RestoreBackup extends Command
 
     protected function restore(array $connection, string $sqlPath): void
     {
-        $binary = env('MYSQL_PATH', 'mysql');
+        $binary = config('laundry.backup.mysql_path', 'mysql');
 
         $process = new Process([
             $binary,

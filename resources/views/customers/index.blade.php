@@ -1,6 +1,14 @@
 <x-app-layout>
     <x-slot name="header">Customers</x-slot>
 
+    {{-- Why a delete was refused (still owes money / live subscription). --}}
+    @error('customer')
+        <div class="mb-4 flex items-start gap-2.5 rounded-xl border border-critical bg-critical-soft px-4 py-3" role="alert">
+            <x-nav-icon name="alert" class="w-5 h-5 flex-none text-critical" />
+            <p class="text-sm text-critical">{{ $message }}</p>
+        </div>
+    @enderror
+
     <div class="flex items-center justify-between mb-5 gap-4">
         <form method="GET" class="flex-1 max-w-sm">
             <input
@@ -67,7 +75,7 @@
                                     @endcan
                                    
                                     @can('customers.manage')
-                                        <form method="POST" action="{{ route('customers.destroy', $customer) }}" onsubmit="return confirm('Delete {{ $customer->full_name }}? This can be restored later if needed.')">
+                                        <form method="POST" action="{{ route('customers.destroy', $customer) }}" onsubmit="return confirm({{ \Illuminate\Support\Js::from('Delete '.$customer->full_name.'? This can be restored later if needed.') }})">
                                             @csrf @method('DELETE')
                                             <button type="submit" title="Delete" class="w-8 h-8 rounded-lg bg-critical-soft text-critical flex items-center justify-center hover:bg-critical hover:text-white transition-colors">
                                                 <x-nav-icon name="trash" class="w-4 h-4" />
@@ -119,7 +127,7 @@
                         View <x-nav-icon name="arrow-right" class="w-3.5 h-3.5" />
                     </a>
                     @can('customers.manage')
-                        <form method="POST" action="{{ route('customers.destroy', $customer) }}" onsubmit="return confirm('Delete {{ $customer->full_name }}? This can be restored later if needed.')" class="flex-1">
+                        <form method="POST" action="{{ route('customers.destroy', $customer) }}" onsubmit="return confirm({{ \Illuminate\Support\Js::from('Delete '.$customer->full_name.'? This can be restored later if needed.') }})" class="flex-1">
                             @csrf @method('DELETE')
                             <button type="submit" class="w-full flex items-center justify-center gap-1.5 bg-critical-soft text-critical text-xs font-semibold px-3 py-2 rounded-lg">
                                 <x-nav-icon name="trash" class="w-3.5 h-3.5" /> Delete

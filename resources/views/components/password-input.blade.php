@@ -17,6 +17,9 @@
 <div x-data="{
     visible: false,
     value: '',
+    // Caps Lock is the most common reason a correct password 'fails'.
+    capsLock: false,
+    readCaps(e) { if (e.getModifierState) this.capsLock = e.getModifierState('CapsLock'); },
     rules: @js($rules),
     // Same character classes as Laravel's Password rule.
     pass(rule) {
@@ -28,6 +31,8 @@
             case 'mixed': return /\p{Lu}/u.test(v) && /\p{Ll}/u.test(v);
             case 'number': return /\p{N}/u.test(v);
             case 'symbol': return /[\p{Z}\p{S}\p{P}]/u.test(v);
+            // Bytes, like bcrypt: accented letters and emoji count as more than one.
+            case 'max_bytes': return new TextEncoder().encode(v).length <= rule.max;
             default: return null;
         }
     },
@@ -42,6 +47,9 @@
             :type="visible ? 'text' : 'password'"
             type="password"
             x-on:input="value = $event.target.value"
+            x-on:keydown="readCaps($event)"
+            x-on:keyup="readCaps($event)"
+            x-on:blur="capsLock = false"
             {{ $attributes->merge(['class' => 'block w-full pr-10 bg-surface border-line-strong text-ink placeholder:text-ink-faint focus:border-accent focus:ring-accent rounded-lg shadow-sm text-sm']) }}
         >
         <button
@@ -61,6 +69,11 @@
             </svg>
         </button>
     </div>
+
+    <p x-show="capsLock" x-cloak class="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-600" role="status">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 flex-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.5 12 3m0 0 7.5 7.5M12 3v18" /></svg>
+        Caps Lock is on
+    </p>
 
     @if ($rules)
         <ul class="mt-2 space-y-1 text-xs" aria-live="polite">

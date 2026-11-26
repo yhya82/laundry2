@@ -7,6 +7,7 @@ use App\Models\DamageType;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Order;
+use App\Models\Refund;
 use App\Models\User;
 use Database\Seeders\PermissionsAndRolesSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,7 +68,7 @@ class ReportsTest extends TestCase
         // status isn't mass-assignable (see the security review) -- it only
         // ever moves via trg_refunds_apply_payment_status, triggered by a
         // real refund covering the full amount.
-        \App\Models\Refund::create(['payment_id' => $payment->id, 'amount' => 100, 'refunded_by' => $this->app['auth']->id()]);
+        Refund::create(['payment_id' => $payment->id, 'amount' => 100, 'refunded_by' => $this->app['auth']->id()]);
         $this->assertSame('refunded', $payment->fresh()->status);
 
         $response = $this->get(route('reports.export.revenue', ['period' => 'month']));

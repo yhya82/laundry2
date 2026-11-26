@@ -33,22 +33,27 @@ class Subscription extends Model
      * withTrashed() -- a soft-deleted customer's subscriptions/collections
      * still need a real customer to render/settle against (name display,
      * store credit, recording a cycle payment), not a silently-null relation.
+     *
+     * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class)->withTrashed();
     }
 
+    /** @return BelongsTo<SubscriptionPackage, $this> */
     public function subscriptionPackage(): BelongsTo
     {
         return $this->belongsTo(SubscriptionPackage::class);
     }
 
+    /** @return HasMany<Collection, $this> */
     public function collections(): HasMany
     {
         return $this->hasMany(Collection::class);
     }
 
+    /** @return HasMany<SubscriptionCycle, $this> */
     public function cycles(): HasMany
     {
         return $this->hasMany(SubscriptionCycle::class);
@@ -100,6 +105,7 @@ class Subscription extends Model
         return $this->editBlockedReason() === null;
     }
 
+    /** @return HasMany<Payment, $this> */
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

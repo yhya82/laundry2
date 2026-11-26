@@ -1,0 +1,283 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Console/Commands/MigratePhoneNumbersTo9Digit.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$phone\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Console/Commands/MigratePhoneNumbersTo9Digit.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$bucket\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$total\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Property App\\Models\\Order\:\:\$status \(''cancelled''\|''completed''\|''drying''\|''ironing''\|''packaging''\|''received''\|''sorting''\|''washing''\) does not accept ''collection''\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Http/Controllers/OrderController.php
+
+		-
+			message: '#^Cannot call method format\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Controllers/ReportController.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Expense\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Controllers/ReportController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>full_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Http/Controllers/ReportController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>order_number" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/ReportController.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>resolution_type" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Controllers/ReportController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\User\:\:\$last_login_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SettingsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\User\:\:\$last_logout_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SettingsController.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\User\:\:\$last_revoked_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/SettingsController.php
+
+		-
+			message: '#^Parameter \#2 \$callback of method Illuminate\\Support\\Collection\<int,object\{id\: mixed, user\: App\\Models\\User\|null, ip\: mixed, user_agent\: mixed, agent\: array\<string, string\>, last_activity\: Carbon\\Carbon, is_current\: bool, idle_soon\: bool\}&stdClass\>\:\:when\(\) expects \(callable\(Illuminate\\Support\\Collection\<int, object\{id\: mixed, user\: App\\Models\\User\|null, ip\: mixed, user_agent\: mixed, agent\: array\{device\: string, browser\: string, os\: string\}, last_activity\: Carbon\\Carbon, is_current\: bool, idle_soon\: bool\}&stdClass\>, bool\)\: Illuminate\\Support\\Collection\<int, object\{id\: mixed, user\: App\\Models\\User\|null, ip\: mixed, user_agent\: mixed, agent\: array\{device\: string, browser\: string, os\: string\}, last_activity\: Carbon\\Carbon, is_current\: bool, idle_soon\: bool\}&stdClass\>\)\|null, Closure\(mixed\)\: Illuminate\\Support\\Collection\<int, object\{id\: mixed, user\: App\\Models\\User\|null, ip\: mixed, user_agent\: mixed, agent\: array\{device\: string, browser\: string, os\: string\}, last_activity\: Carbon\\Carbon, is_current\: bool, idle_soon\: bool\}&stdClass\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Http/Controllers/SettingsController.php
+
+		-
+			message: '#^Parameter \#2 \$callback of method Illuminate\\Support\\Collection\<int,object\{user\: App\\Models\\User, status\: string, how\: string\|null, devices\: int, last_active\: Carbon\\Carbon\|null, signed_in_at\: Carbon\\Carbon\|null, signed_out_at\: Carbon\\Carbon\|null\}&stdClass\>\:\:when\(\) expects \(callable\(Illuminate\\Support\\Collection\<int, object\{user\: App\\Models\\User, status\: ''idle''\|''online''\|''signed_out'', how\: ''admin''\|''expired''\|''logout''\|''never''\|null, devices\: int, last_active\: Carbon\\Carbon\|null, signed_in_at\: Carbon\\Carbon\|null, signed_out_at\: Carbon\\Carbon\|null\}&stdClass\>, bool\)\: Illuminate\\Support\\Collection\<int, object\{user\: App\\Models\\User, status\: ''idle''\|''online''\|''signed_out'', how\: ''admin''\|''expired''\|''logout''\|''never''\|null, devices\: int, last_active\: Carbon\\Carbon\|null, signed_in_at\: Carbon\\Carbon\|null, signed_out_at\: Carbon\\Carbon\|null\}&stdClass\>\)\|null, Closure\(mixed\)\: Illuminate\\Support\\Collection\<int, object\{user\: App\\Models\\User, status\: ''idle''\|''online''\|''signed_out'', how\: ''admin''\|''expired''\|''logout''\|''never''\|null, devices\: int, last_active\: Carbon\\Carbon\|null, signed_in_at\: Carbon\\Carbon\|null, signed_out_at\: Carbon\\Carbon\|null\}&stdClass\> given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Http/Controllers/SettingsController.php
+
+		-
+			message: '#^If condition is always true\.$#'
+			identifier: if.alwaysTrue
+			count: 1
+			path: app/Listeners/RecordAuthenticationEvents.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type Illuminate\\Http\\Request\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Models/LoginEvent.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: app/Models/Payment.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between ''card''\|''cash''\|''mixed''\|''store_credit'' and ''other'' will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Models/Payment.php
+
+		-
+			message: '#^Static property App\\Models\\Setting\:\:\$cache \(Illuminate\\Support\\Collection\<string, static\(App\\Models\\Setting\)\>\|null\) does not accept Illuminate\\Database\\Eloquent\\Collection\<\(int\|string\), App\\Models\\Setting\>\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Models/Setting.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>value" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Models/Setting.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments ''collected''\|''scheduled''\|''skipped'', array\{''cancelled'', ''subscription…''\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Models/SubscriptionCycle.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and null will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Models/SubscriptionCycle.php
+
+		-
+			message: '#^Unreachable statement \- code above always terminates\.$#'
+			identifier: deadCode.unreachable
+			count: 1
+			path: app/Models/SubscriptionCycle.php
+
+		-
+			message: '#^Cannot call method copy\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Cannot call method lte\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Cannot call method format\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Services/CustomerBalanceService.php
+
+		-
+			message: '#^Method App\\Services\\CustomerBalanceService\:\:outstandingItems\(\) should return Illuminate\\Support\\Collection\<int, array\{type\: string, model\: App\\Models\\Order\|App\\Models\\SubscriptionCycle, label\: string, date\: Illuminate\\Support\\Carbon, due\: float\}\> but returns Illuminate\\Support\\Collection\<int, array\{type\: string, model\: App\\Models\\Order\|App\\Models\\SubscriptionCycle, label\: string, date\: Carbon\\Carbon\|string\|null, due\: float\}\>\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/CustomerBalanceService.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type string\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Services/CustomerBalanceService.php
+
+		-
+			message: '#^Call to function array_key_exists\(\) with ''new'' and array\{\}\|array\{string\} will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Call to function array_key_exists\(\) with ''old'' and array\{\}\|array\{string\} will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Cannot call method diffForHumans\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Cannot call method format\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Left side of && is always true\.$#'
+			identifier: booleanAnd.leftAlwaysTrue
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Offset ''new'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Offset ''old'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Offset ''permission'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Offset ''role'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 4
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Offset ''role_id'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 2
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Result of && is always true\.$#'
+			identifier: booleanAnd.alwaysTrue
+			count: 1
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Ternary operator condition is always true\.$#'
+			identifier: ternary.alwaysTrue
+			count: 2
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type Carbon\\Carbon\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type string\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 4
+			path: app/Support/AuditPresenter.php
+
+		-
+			message: '#^Method App\\Support\\NavItems\:\:all\(\) should return list\<array\{label\: string, route\: string, permission\: string\|null, icon\: string, children\?\: list\<array\{label\: string, route\: string, permission\: string\|null\}\>\}\> but returns array\{array\{label\: ''Dashboard'', route\: ''dashboard'', permission\: null, icon\: ''chart''\}, array\{label\: ''Customers'', route\: ''customers\.index'', permission\: ''customers\.view'', icon\: ''people''\}, array\{label\: ''Orders'', route\: ''orders\.index'', permission\: ''orders\.view'', icon\: ''clipboard''\}, array\{label\: ''Collections'', route\: ''collections\.index'', permission\: ''collections\.view'', icon\: ''truck''\}, array\{label\: ''Subscriptions'', route\: ''subscriptions\.index'', permission\: ''subscriptions\.view'', icon\: ''repeat''\}, array\{label\: ''Clothes'', route\: null, permission\: ''catalog\.view'', icon\: ''shirt'', children\: array\{array\{label\: ''Categories'', route\: ''catalog\.categories'', permission\: ''catalog\.view''\}, array\{label\: ''Packages'', route\: ''catalog\.packages'', permission\: ''catalog\.view''\}\}\}, array\{label\: ''Machines'', route\: ''catalog\.machines'', permission\: ''catalog\.view'', icon\: ''washer''\}, array\{label\: ''Payments'', route\: ''payments\.index'', permission\: ''payments\.view'', icon\: ''wallet''\}, \.\.\.\}\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Support/NavItems.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type Illuminate\\Console\\Command\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: database/seeders/AdminUserSeeder.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and null will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: routes/web.php

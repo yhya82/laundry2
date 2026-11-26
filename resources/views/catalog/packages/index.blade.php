@@ -1,6 +1,14 @@
 <x-app-layout>
     <x-slot name="header">Packages</x-slot>
 
+    {{-- Why a delete was refused (the package is on existing orders). --}}
+    @error('package')
+        <div class="mb-4 flex items-start gap-2.5 rounded-xl border border-critical bg-critical-soft px-4 py-3" role="alert">
+            <x-nav-icon name="alert" class="w-5 h-5 flex-none text-critical" />
+            <p class="text-sm text-critical">{{ $message }}</p>
+        </div>
+    @enderror
+
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
 
         <section>

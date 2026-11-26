@@ -3,6 +3,9 @@
 
     @php
         $isSelf = $user->id === auth()->id();
+        // Only an Admin can change an Admin (UserPolicy) -- hides the edit,
+        // roles and deactivate controls on an Admin's page for everyone else.
+        $canManage = auth()->user()->can('manage', $user);
         $editBag = $errors->getBag("editUser{$user->id}");
         $passwordBag = $errors->getBag("setPassword{$user->id}");
 
@@ -86,7 +89,7 @@
                                 Change password
                             </button>
                         @endif
-                        @unless ($isSelf)
+                        @if (! $isSelf && $canManage)
                             <form method="POST" action="{{ route('users.toggleActive', $user) }}"
                                 onsubmit="return confirm({{ \Illuminate\Support\Js::from($user->is_active
                                     ? "Deactivate {$user->name}? They won't be able to sign in, and they'll be signed out of every device right away."
@@ -102,7 +105,7 @@
                                     @endif
                                 </button>
                             </form>
-                        @endunless
+                        @endif
                     </div>
                 </div>
                 @error('user') <p class="text-critical text-sm mt-3">{{ $message }}</p> @enderror
@@ -119,9 +122,11 @@
                         </span>
                         <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Details</div>
                     </div>
+                    @if ($canManage)
                     <button type="button" x-show="! editing" @click="editing = true" class="{{ $pencil }}" title="Edit details" aria-label="Edit details">
                         <x-nav-icon name="edit" class="w-3.5 h-3.5" />
                     </button>
+                    @endif
                 </div>
 
                 <div x-show="editing" x-cloak>
@@ -186,9 +191,11 @@
                             </span>
                             <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Roles</div>
                         </div>
+                        @if ($canManage)
                         <button type="button" x-show="! editing" @click="editing = true" class="{{ $pencil }}" title="Edit roles" aria-label="Edit roles">
                             <x-nav-icon name="edit" class="w-3.5 h-3.5" />
                         </button>
+                        @endif
                     </div>
 
                     <div x-show="! editing" class="flex flex-wrap gap-1.5">

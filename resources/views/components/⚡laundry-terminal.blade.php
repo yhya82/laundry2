@@ -223,6 +223,10 @@ new class extends Component
 
     public function mount(?int $collectionId = null, ?int $customerId = null, bool $forceWalkIn = false): void
     {
+        // The page route already requires terminal.use; checked here too so
+        // the component is safe wherever it's embedded.
+        abort_unless(auth()->user()?->can('terminal.use'), 403);
+
         $this->forceWalkIn = $forceWalkIn;
 
         if ($collectionId !== null) {
@@ -557,7 +561,7 @@ new class extends Component
 
     public function openSettleBalance(): void
     {
-        if (! $this->blockedByBalance || ! auth()->user()->can('orders.manage')) {
+        if (! $this->blockedByBalance || ! auth()->user()->can('payments.manage')) {
             return;
         }
 
@@ -583,7 +587,7 @@ new class extends Component
      */
     public function settleBalance(BalanceSettler $settler): void
     {
-        abort_unless(auth()->user()->can('orders.manage'), 403);
+        abort_unless(auth()->user()->can('payments.manage'), 403);
 
         $customer = $this->selectedCustomer;
 
@@ -593,8 +597,8 @@ new class extends Component
 
         $this->validate([
             // Store credit alone can cover it, so the amount may be blank then.
-            'settleAmount' => [(float) $this->settleCredit > 0 ? 'nullable' : 'required', 'numeric', 'min:0'],
-            'settleCredit' => ['nullable', 'numeric', 'min:0'],
+            'settleAmount' => [(float) $this->settleCredit > 0 ? 'nullable' : 'required', 'numeric', 'min:0', \App\Support\Money::maxRule()],
+            'settleCredit' => ['nullable', 'numeric', 'min:0', \App\Support\Money::maxRule()],
             'settleMethod' => [(float) $this->settleAmount > 0 ? 'required' : 'nullable', 'in:cash,wave,aps,other'],
             'settleMethodNote' => ['required_if:settleMethod,other', 'nullable', 'string', 'max:255'],
         ], [
@@ -1082,7 +1086,7 @@ public function selectCustomer(int $id): void
             'planPackageId' => ['required', Rule::exists('subscription_packages', 'id')->where('is_active', true)],
             'planCollectionType' => ['required', 'in:scheduled,non_scheduled'],
             'planCollectionsPerMonth' => ['required', 'integer', 'min:1', 'max:4'],
-            'planMaxClothesPerCycle' => ['required', 'integer', 'min:1'],
+            'planMaxClothesPerCycle' => ['required', 'integer', 'min:1', 'max:10000'],
         ], [
             ...$this->newCustomerDetailMessages(),
             'planPackageId.required' => 'Choose a package.',
@@ -1398,6 +1402,16 @@ public function selectCustomer(int $id): void
 
 public function submitOrder(CustomerBalanceService $balanceService)
 {
+    // Taking money (cash or store credit) needs payments.manage, the same
+    // as everywhere else; "Pay later" still works without it.
+    $takesPayment = $this->amountToCollect > 0 || $this->creditToApply > 0;
+
+    if ($takesPayment && ! auth()->user()->can('payments.manage')) {
+        $this->addError('customAmount', 'You don\'t have permission to take payments. Choose Pay later, or ask someone who can.');
+
+        return;
+    }
+
     if ($this->isSubscriptionMode) {
         return $this->submitSubscriptionCollection();
     }
@@ -1438,7 +1452,9 @@ public function submitOrder(CustomerBalanceService $balanceService)
             'max:255',
         ],
 
-        'walkInExtraCharge' => ['numeric', 'min:0'],
+        'walkInExtraCharge' => ['numeric', 'min:0', \App\Support\Money::maxRule()],
+        // orders.notes is VARCHAR(255): longer used to crash the save.
+        'notes' => ['nullable', 'string', 'max:255'],
         'creditToApply' => ['numeric', 'min:0', 'max:' . $this->maxApplicableCredit],
 
         'customAmount' => $this->paymentTiming === 'pay_now' && $this->remainingDue > 0
@@ -1624,8 +1640,10 @@ if (! $collection || $collection->status !== 'scheduled') {
         // 'nullable' wouldn't actually skip 'min:0.01' against that
         // default, so the two rule sets are kept fully separate instead.
         'cycleOverageCharge' => $chargesForCycleOverage
-            ? ['required', 'numeric', 'min:0.01']
-            : ['numeric', 'min:0'],
+            ? ['required', 'numeric', 'min:0.01', \App\Support\Money::maxRule()]
+            : ['numeric', 'min:0', \App\Support\Money::maxRule()],
+
+        'notes' => ['nullable', 'string', 'max:255'],
 
         'creditToApply' => ['numeric', 'min:0', 'max:' . $this->maxApplicableCredit],
 
@@ -2352,7 +2370,7 @@ if (! $collection || $collection->status !== 'scheduled') {
                                             @endforeach
                                         </ul>
                                         <div class="mt-3 flex flex-wrap items-center gap-2">
-                                            @can('orders.manage')
+                                            @can('payments.manage')
                                                 <button type="button" wire:click="openSettleBalance" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 transition-colors">
                                                     <x-nav-icon name="wallet" class="w-3.5 h-3.5" />
                                                     Pay balance
@@ -2704,7 +2722,8 @@ if (! $collection || $collection->status !== 'scheduled') {
         <div class="border-t border-line mt-4 pt-4 space-y-3">
             <div>
                 <label class="text-xs font-mono uppercase tracking-wide text-ink-faint mb-1.5 block">Notes</label>
-                <textarea wire:model="notes" rows="2" placeholder="e.g. No bleach" class="w-full bg-surface border-line-strong text-ink placeholder:text-ink-faint focus:border-accent focus:ring-accent rounded-lg shadow-sm text-sm"></textarea>
+                <textarea wire:model="notes" rows="2" maxlength="255" placeholder="e.g. No bleach" class="w-full bg-surface border-line-strong text-ink placeholder:text-ink-faint focus:border-accent focus:ring-accent rounded-lg shadow-sm text-sm"></textarea>
+                @error('notes') <p class="text-critical text-xs mt-1">{{ $message }}</p> @enderror
                 <p class="text-xs text-ink-faint mt-1">Leave blank for "None".</p>
             </div>
 

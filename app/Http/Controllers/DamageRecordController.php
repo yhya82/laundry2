@@ -13,12 +13,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DamageRecordController extends Controller
 {
-    public function __construct(protected NotificationDispatcher $notifications)
-    {
-    }
+    public function __construct(protected NotificationDispatcher $notifications) {}
 
     public function index(Request $request): View
     {
@@ -33,6 +32,9 @@ class DamageRecordController extends Controller
 
     public function create(Order $order): View
     {
+        // Same assignment boundary as every other action on an order.
+        abort_unless($order->isAccessibleBy(auth()->user()), 403, 'This order is not assigned to you.');
+
         $damageTypes = DamageType::orderBy('name')->get();
 
         return view('damage.create', compact('order', 'damageTypes'));
@@ -40,6 +42,8 @@ class DamageRecordController extends Controller
 
     public function store(StoreDamageRecordRequest $request, Order $order): RedirectResponse
     {
+        abort_unless($order->isAccessibleBy(auth()->user()), 403, 'This order is not assigned to you.');
+
         $data = $request->validated();
 
         if ($request->hasFile('photo')) {
@@ -79,7 +83,7 @@ class DamageRecordController extends Controller
      * damage.view permission as the report page itself (see route), so it
      * can't be reached by URL alone the way a public-disk file could.
      */
-    public function photo(DamageRecord $damageRecord): \Symfony\Component\HttpFoundation\StreamedResponse
+    public function photo(DamageRecord $damageRecord): StreamedResponse
     {
         abort_unless($damageRecord->photo_path && Storage::disk('local')->exists($damageRecord->photo_path), 404);
 
@@ -120,6 +124,16 @@ class DamageRecordController extends Controller
         }
 
         $validated = $request->validated();
+
+        // A cash or store-credit payout can't be more than the whole order
+        // was worth (a replacement has no amount).
+        $orderTotal = (float) $damageRecord->order->total_amount;
+
+        if (in_array($validated['resolution_type'], ['cash', 'store_credit'], true) && (float) ($validated['amount'] ?? 0) > $orderTotal) {
+            return back()->withInput()->withErrors([
+                'amount' => 'The payout can\'t be more than the order total (GMD '.number_format($orderTotal, 2).').',
+            ]);
+        }
 
         $resolution = $damageRecord->resolution()->create([
             'resolution_type' => $validated['resolution_type'],

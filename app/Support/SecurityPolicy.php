@@ -152,9 +152,51 @@ class SecurityPolicy
      * password form -- create user, Admin reset, profile change, forgot
      * password, forced change -- follows the same policy.
      */
-    public static function passwordRule(): Password
+    /**
+     * bcrypt only uses the first 72 BYTES of a password, so anything longer
+     * would silently be cut. Refused outright instead.
+     */
+    public const MAX_PASSWORD_BYTES = 72;
+
+    /**
+     * Sign-in limits on top of the configurable per-account lockout:
+     * failures from one device/network across ANY emails (stops password
+     * spraying). Generous, since a whole shop can share one IP.
+     */
+    public const DEVICE_FAILURE_LIMIT = 30;
+
+    public const DEVICE_FAILURE_MINUTES = 15;
+
+    /**
+     * Failures on one ACCOUNT from any devices before it's locked -- twice
+     * the per-device limit, so one person mistyping on one device locks
+     * only that device, but an attacker hopping between devices still hits
+     * a wall.
+     */
+    public static function accountLockoutAttempts(): int
     {
-        $rule = Password::min(self::passwordMinLength());
+        return self::lockoutAttempts() * 2;
+    }
+
+    /**
+     * Does this password meet the CURRENT policy? Used at sign-in, the only
+     * moment the real password is available, to catch passwords set before
+     * the policy was tightened. Skips the breach lookup (no internet call
+     * on every sign-in) and password history (it's their current one).
+     */
+    public static function meetsCurrentPolicy(string $password): bool
+    {
+        return validator(['password' => $password], ['password' => [self::passwordRule(checkBreaches: false)]])->passes();
+    }
+
+    public static function passwordRule(bool $checkBreaches = true): Password
+    {
+        $rule = Password::min(self::passwordMinLength())
+            ->rules([function (string $attribute, mixed $value, \Closure $fail) {
+                if (strlen((string) $value) > self::MAX_PASSWORD_BYTES) {
+                    $fail('The password must be at most '.self::MAX_PASSWORD_BYTES.' characters (accented letters and emoji count as more than one).');
+                }
+            }]);
 
         if (self::requiresMixedCase()) {
             $rule->mixedCase();
@@ -170,7 +212,7 @@ class SecurityPolicy
 
         // Have I Been Pwned range API: only the first 5 characters of the
         // password's SHA-1 hash are sent. Fails open if unreachable.
-        if (self::blocksBreached()) {
+        if ($checkBreaches && self::blocksBreached()) {
             $rule->uncompromised();
         }
 
@@ -206,6 +248,7 @@ class SecurityPolicy
     {
         return array_values(array_filter([
             ['text' => 'At least '.self::passwordMinLength().' characters', 'check' => 'min', 'min' => self::passwordMinLength()],
+            ['text' => 'No more than '.self::MAX_PASSWORD_BYTES.' characters', 'check' => 'max_bytes', 'max' => self::MAX_PASSWORD_BYTES],
             self::requiresMixedCase() ? ['text' => 'Upper and lower case letters', 'check' => 'mixed'] : null,
             self::requiresNumbers() ? ['text' => 'At least one number', 'check' => 'number'] : null,
             self::requiresSymbols() ? ['text' => 'At least one symbol', 'check' => 'symbol'] : null,

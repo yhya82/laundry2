@@ -120,13 +120,18 @@
                         @foreach ($roles as $role)
                             <th class="text-center font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3 whitespace-nowrap">
                                 {{ $role->name }}
-                                <button type="submit" form="role-{{ $role->id }}-permissions" class="block mx-auto mt-1 px-3 py-1 rounded-md bg-success text-white text-xs font-semibold normal-case tracking-normal hover:bg-success-soft hover:text-success transition-colors">Save</button>
+                                {{-- Only an Admin may change the Admin role's permissions. --}}
+                                @if ($role->name !== 'Admin' || $isAdmin)
+                                    <button type="submit" form="role-{{ $role->id }}-permissions" class="block mx-auto mt-1 px-3 py-1 rounded-md bg-success text-white text-xs font-semibold normal-case tracking-normal hover:bg-success-soft hover:text-success transition-colors">Save</button>
+                                @else
+                                    <span class="block mt-1 text-[10px] normal-case tracking-normal text-ink-faint">Admin only</span>
+                                @endif
                                 @if ($role->name !== 'Admin')
                                     <div class="flex items-center justify-center gap-2 mt-1.5">
                                         <button type="button" @click="$dispatch('open-panel', 'role-rename-{{ $role->id }}')" class="w-6 h-6 rounded-md bg-accent text-white flex items-center justify-center hover:bg-accent-soft hover:text-accent-ink transition-colors" title="Rename role" aria-label="Rename role">
                                             <x-nav-icon name="edit" class="w-3 h-3" />
                                         </button>
-                                        <form method="POST" action="{{ route('roles.destroy', $role) }}" onsubmit="return confirm('Delete the {{ $role->name }} role? This cannot be undone.')">
+                                        <form method="POST" action="{{ route('roles.destroy', $role) }}" onsubmit="return confirm({{ \Illuminate\Support\Js::from('Delete the '.$role->name.' role? This cannot be undone.') }})">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="w-6 h-6 rounded-md bg-critical text-white flex items-center justify-center hover:bg-critical-soft hover:text-critical transition-colors" title="Delete role" aria-label="Delete role">
                                                 <x-nav-icon name="trash" class="w-3 h-3" />

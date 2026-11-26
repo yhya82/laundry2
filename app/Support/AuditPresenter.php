@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\ActivityLog;
 use App\Models\LoginEvent;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /**
@@ -180,7 +181,7 @@ class AuditPresenter
 
     protected static function linkable(string $type, string $route): bool
     {
-        return \Illuminate\Support\Facades\Route::has($route);
+        return Route::has($route);
     }
 
     protected static function shortType(string $type): string

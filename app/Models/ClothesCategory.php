@@ -12,6 +12,7 @@ class ClothesCategory extends Model
 
     protected $fillable = ['name', 'description'];
 
+    /** @return HasMany<ClothingItem, $this> */
     public function clothingItems(): HasMany
     {
         return $this->hasMany(ClothingItem::class);

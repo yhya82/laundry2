@@ -20,8 +20,7 @@ class UniquePhone implements ValidationRule
         protected string $table,
         protected ?int $ignoreId = null,
         protected string $message = 'This phone number is already in use.',
-    ) {
-    }
+    ) {}
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {

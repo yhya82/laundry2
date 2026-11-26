@@ -20,9 +20,9 @@ use Illuminate\Validation\ValidationException;
  * as one alert at the top of the login form; field problems (empty email,
  * etc.) stay under their own field.
  *
- * "Incorrect email or password" is identical whether or not the email
- * exists, so the page can't be used to discover accounts -- the distinction
- * is only recorded in the Admin-only login log.
+ * "Invalid credentials." is identical for an unknown email, a wrong
+ * password and a deactivated account, so the page can't be used to
+ * discover accounts -- the real reason is only in the Admin-only login log.
  */
 class LoginRequest extends FormRequest
 {
@@ -52,56 +52,97 @@ class LoginRequest extends FormRequest
     }
 
     /**
+     * Unknown email, wrong password and a deactivated account all get the
+     * SAME answer, "Invalid credentials.", in the same time -- so this page
+     * can't be used to find out which emails are staff accounts. The real
+     * reason is recorded in the Admin-only login log.
+     *
+     * Three limits, each counting failed sign-ins:
+     *  - this email on this device: the Security Center's lockout setting;
+     *  - this device/network, across ANY emails: stops password spraying;
+     *  - this account, from ANY devices: a real account lock.
+     *
      * @throws ValidationException
      */
     public function authenticate(): void
     {
         $this->ensureIsNotRateLimited();
 
-        // Checked BEFORE signing in, so a deactivated account never gets a
-        // session (or a "signed in" log row) at all.
-        $user = User::where('email', $this->string('email'))->first();
+        $email = (string) $this->string('email');
+        $password = (string) $this->input('password');
+        $user = User::where('email', $email)->first();
 
-        if ($user && ! $user->is_active && Hash::check((string) $this->input('password'), $user->password)) {
-            LoginEvent::record('failed', ['user_id' => $user->id, 'email' => $user->email, 'reason' => 'deactivated']);
+        // Every path below does exactly ONE password check, so they all take
+        // about the same time.
 
-            throw ValidationException::withMessages([
-                'login' => 'This account has been deactivated. Contact an administrator.',
-            ]);
+        if (! $user) {
+            // Spend the time a real check would take, then refuse.
+            Hash::check($password, self::dummyHash());
+            LoginEvent::record('failed', ['email' => $email, 'reason' => 'unknown_email']);
+            $this->failed();
         }
 
+        // Deactivated: refused BEFORE signing in (no session, no "signed in"
+        // row), with the same answer as a wrong password.
+        if (! $user->is_active) {
+            $reason = Hash::check($password, $user->password) ? 'deactivated' : 'wrong_password';
+            LoginEvent::record('failed', ['user_id' => $user->id, 'email' => $user->email, 'reason' => $reason]);
+            $this->failed();
+        }
+
+        // Wrong password is logged by the Failed event (RecordAuthenticationEvents).
         if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
-            RateLimiter::hit($this->throttleKey(), SecurityPolicy::lockoutMinutes() * 60);
-
-            // This failure was the last one allowed -- lock now (and alert
-            // Admins) rather than on the next try.
-            if (RateLimiter::tooManyAttempts($this->throttleKey(), SecurityPolicy::lockoutAttempts())) {
-                event(new Lockout($this));
-
-                throw $this->lockedException();
-            }
-
-            $left = RateLimiter::remaining($this->throttleKey(), SecurityPolicy::lockoutAttempts());
-
-            throw ValidationException::withMessages([
-                'login' => 'Incorrect email or password.',
-                // Tells the form to outline both fields and put the cursor
-                // back in the password field (never says WHICH was wrong).
-                'login_fields' => 'invalid',
-                'login_hint' => $left.' '.Str::plural('attempt', $left).' left before a '.SecurityPolicy::lockoutMinutes().'-minute lock.',
-            ]);
+            $this->failed();
         }
 
         // Safety net: deactivated between the check above and now.
         if (! Auth::user()->is_active) {
             Auth::logout();
-
-            throw ValidationException::withMessages([
-                'login' => 'This account has been deactivated. Contact an administrator.',
-            ]);
+            $this->failed();
         }
 
         RateLimiter::clear($this->throttleKey());
+        RateLimiter::clear($this->accountKey());
+
+        // A password set before the policy was tightened still lets them in,
+        // but they must choose a compliant one before anything else
+        // (EnforcePasswordPolicy). Only now is the real password available.
+        if (! SecurityPolicy::meetsCurrentPolicy($password)) {
+            $this->session()->put('password_below_policy', true);
+        }
+    }
+
+    /**
+     * Counts the failure on all three limits and answers "Invalid
+     * credentials." -- or the lock message if this was the last one allowed.
+     *
+     * @throws ValidationException
+     */
+    protected function failed(): never
+    {
+        $seconds = SecurityPolicy::lockoutMinutes() * 60;
+
+        RateLimiter::hit($this->throttleKey(), $seconds);
+        RateLimiter::hit($this->deviceKey(), SecurityPolicy::DEVICE_FAILURE_MINUTES * 60);
+        RateLimiter::hit($this->accountKey(), $seconds);
+
+        // This failure was the last one allowed -- lock now (and alert
+        // Admins) rather than on the next try.
+        if ($this->isRateLimited()) {
+            event(new Lockout($this));
+
+            throw $this->lockedException();
+        }
+
+        $left = RateLimiter::remaining($this->throttleKey(), SecurityPolicy::lockoutAttempts());
+
+        throw ValidationException::withMessages([
+            'login' => 'Invalid credentials.',
+            // Tells the form to outline both fields and put the cursor back
+            // in the password field (never says WHICH was wrong).
+            'login_fields' => 'invalid',
+            'login_hint' => $left.' '.Str::plural('attempt', $left).' left before a '.SecurityPolicy::lockoutMinutes().'-minute lock.',
+        ]);
     }
 
     /**
@@ -109,7 +150,7 @@ class LoginRequest extends FormRequest
      */
     public function ensureIsNotRateLimited(): void
     {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), SecurityPolicy::lockoutAttempts())) {
+        if (! $this->isRateLimited()) {
             return;
         }
 
@@ -118,18 +159,54 @@ class LoginRequest extends FormRequest
         throw $this->lockedException();
     }
 
+    protected function isRateLimited(): bool
+    {
+        return RateLimiter::tooManyAttempts($this->throttleKey(), SecurityPolicy::lockoutAttempts())
+            || RateLimiter::tooManyAttempts($this->deviceKey(), SecurityPolicy::DEVICE_FAILURE_LIMIT)
+            || RateLimiter::tooManyAttempts($this->accountKey(), SecurityPolicy::accountLockoutAttempts());
+    }
+
     protected function lockedException(): ValidationException
     {
-        $minutes = max(1, (int) ceil(RateLimiter::availableIn($this->throttleKey()) / 60));
+        $seconds = max(
+            RateLimiter::tooManyAttempts($this->throttleKey(), SecurityPolicy::lockoutAttempts()) ? RateLimiter::availableIn($this->throttleKey()) : 0,
+            RateLimiter::tooManyAttempts($this->deviceKey(), SecurityPolicy::DEVICE_FAILURE_LIMIT) ? RateLimiter::availableIn($this->deviceKey()) : 0,
+            RateLimiter::tooManyAttempts($this->accountKey(), SecurityPolicy::accountLockoutAttempts()) ? RateLimiter::availableIn($this->accountKey()) : 0,
+        );
+        $minutes = max(1, (int) ceil($seconds / 60));
 
         return ValidationException::withMessages([
             'login' => 'Too many failed attempts.',
-            'login_hint' => 'This account is locked. Try again in '.$minutes.' '.Str::plural('minute', $minutes).'.',
+            'login_hint' => 'Sign-in is locked for now. Try again in '.$minutes.' '.Str::plural('minute', $minutes).', or ask an Admin.',
         ]);
     }
 
+    /** This email on this device (the Security Center's lockout setting). */
     public function throttleKey(): string
     {
         return Str::transliterate(Str::lower($this->string('email')).'|'.$this->ip());
+    }
+
+    /** This device/network, whatever email is typed. */
+    public function deviceKey(): string
+    {
+        return 'login-device|'.$this->ip();
+    }
+
+    /** This account, from any device. */
+    public function accountKey(): string
+    {
+        return 'login-account|'.Str::transliterate(Str::lower($this->string('email')));
+    }
+
+    /**
+     * A real bcrypt hash of a random string, made once per process, so the
+     * "unknown email" path costs the same as checking a real password.
+     */
+    protected static function dummyHash(): string
+    {
+        static $hash = null;
+
+        return $hash ??= Hash::make(Str::random(40));
     }
 }

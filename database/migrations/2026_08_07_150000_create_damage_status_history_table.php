@@ -27,7 +27,7 @@ return new class extends Migration
         // UPDATE damage_records SET status = 'resolved' (trg_damage_resolutions_apply_status)
         // -- so the resolver's identity lands in the same trail as the
         // review-chain moves, not just in damage_resolutions.resolved_by.
-        DB::unprepared("
+        DB::unprepared('
             CREATE TRIGGER trg_damage_records_status_history_log
             AFTER UPDATE ON damage_records
             FOR EACH ROW
@@ -37,7 +37,7 @@ return new class extends Migration
                     VALUES (NEW.id, OLD.status, NEW.status, @current_user_id, NOW());
                 END IF;
             END
-        ");
+        ');
     }
 
     public function down(): void

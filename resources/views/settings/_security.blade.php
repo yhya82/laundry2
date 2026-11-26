@@ -349,7 +349,12 @@
                     $yes(Policy::requiresMixedCase(), 'Upper and lower case letters'),
                     $yes(Policy::requiresNumbers(), 'At least one number'),
                     $yes(Policy::requiresSymbols(), 'At least one symbol'),
-                    $yes(Policy::blocksBreached(), 'Breached passwords blocked'),
+                    // Honest about the breach check: if the last lookup couldn't
+                    // reach the service, passwords were let through unchecked.
+                    Policy::blocksBreached() && ($breach = \App\Support\RecordingNotPwnedVerifier::status())['state'] === 'skipped'
+                        ? [false, 'Breach check skipped: no internet at '.\Illuminate\Support\Carbon::parse($breach['at'])->format('j M, H:i')]
+                        : $yes(Policy::blocksBreached(), 'Breached passwords blocked'),
+                    [true, 'No more than '.Policy::MAX_PASSWORD_BYTES.' characters'],
                 ]],
                 ['Password changes', $icons['clock'], 'bg-amber-500/10 text-amber-500', [
                     [Policy::passwordExpiryDays() > 0, Policy::passwordExpiryDays() > 0 ? 'Expire after '.Policy::passwordExpiryDays().' days' : 'Passwords never expire'],
@@ -357,7 +362,9 @@
                     [true, 'Admin-set passwords are temporary'],
                 ]],
                 ['Login and sessions', $icons['shield'], 'bg-sky-500/10 text-sky-500', [
-                    [true, 'Lock after '.Policy::lockoutAttempts().' failed attempts'],
+                    [true, 'Lock after '.Policy::lockoutAttempts().' failed attempts on one device'],
+                    [true, 'Account locks after '.Policy::accountLockoutAttempts().' from any devices'],
+                    [true, 'A device pauses after '.Policy::DEVICE_FAILURE_LIMIT.' failures on any emails'],
                     [true, 'Locked for '.Policy::lockoutMinutes().' minutes'],
                     [true, 'Sign out after '.Policy::idleTimeoutMinutes().' idle minutes'],
                     [true, 'Admins notified of lockouts'],
@@ -602,7 +609,7 @@
                                             <button type="submit" class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:text-critical hover:border-critical">Sign out</button>
                                         </form>
                                         @if ($device->user->id !== auth()->id())
-                                            <form method="POST" action="{{ route('security.users.sessions.revoke', $device->user) }}" onsubmit="return confirm('Sign {{ e($device->user->name) }} out of ALL their devices?')">
+                                            <form method="POST" action="{{ route('security.users.sessions.revoke', $device->user) }}" onsubmit="return confirm({{ \Illuminate\Support\Js::from('Sign '.$device->user->name.' out of ALL their devices?') }})">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:text-critical hover:border-critical">All devices</button>

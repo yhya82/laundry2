@@ -1,6 +1,10 @@
 <x-app-layout>
     <x-slot name="header">Reports</x-slot>
 
+    @if ($rangeNotice)
+        <div class="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-700" role="status">{{ $rangeNotice }}</div>
+    @endif
+
     <div class="flex flex-wrap items-center gap-2 mb-4">
         @foreach (['all' => 'All', 'day' => 'Day', 'month' => 'Month', 'year' => 'Year'] as $period => $label)
             <a href="{{ route('reports.index', ['period' => $period]) }}" class="px-3 py-1.5 rounded-full text-xs font-semibold transition-colors {{ $activePeriod === $period ? 'bg-accent text-white' : 'bg-surface-2 text-ink-muted hover:text-ink' }}">

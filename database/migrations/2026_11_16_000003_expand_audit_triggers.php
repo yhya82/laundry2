@@ -105,7 +105,7 @@ return new class extends Migration
         $subject = $this->str($model);
         $isUsers = $table === 'users';
 
-        $json = function (string $row) use ($columns, $isUsers, $table) {
+        $json = function (string $row) use ($columns, $isUsers) {
             $pairs = collect($columns)->map(fn ($c) => "'".trim($c, '`')."', {$row}.{$c}");
 
             // Never the hash -- only whether it changed (update only).

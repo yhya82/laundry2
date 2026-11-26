@@ -2,7 +2,7 @@
 
 /*
 | AUTHORIZATION -- who can reach what. Each test states the CORRECT
-| behaviour; a failure is a finding.
+| behaviour; a failure means a fixed problem has come back.
 */
 
 use App\Models\Customer;
@@ -141,12 +141,13 @@ it('does not let anyone mark another user\'s notification as read', function () 
     $this->actingAs(laundryStaff())->post(route('notifications.read', $n))->assertForbidden();
 });
 
-it('uses the payments.manage permission for taking payments (it exists but nothing checks it)', function () {
-    // Laundry staff do NOT have payments.manage, yet can record payments
-    // because the route only checks orders.manage.
+it('enforces payments.manage for taking payments', function () {
+    // Someone who processes orders (orders.manage) but has NOT been given
+    // payments.manage must not be able to take money.
+    $role = Role::create(['name' => 'Washer', 'guard_name' => 'web']);
+    $role->syncPermissions(['orders.view', 'orders.manage']);
+    $staff = userWithRole('Washer');
     $order = walkInOrder(200);
-    $staff = laundryStaff();
-    expect($staff->can('payments.manage'))->toBeFalse();
 
     $this->actingAs($staff)->post(route('orders.payments.record', $order), ['amount' => 50, 'method' => 'cash']);
 

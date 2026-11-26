@@ -59,47 +59,57 @@ class Order extends Model
      * withTrashed() -- a soft-deleted customer's past orders still need a
      * real customer to render/settle against (name display, store credit,
      * receiving a payment), not a silently-null relation.
+     *
+     * @return BelongsTo<Customer, $this>
      */
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class)->withTrashed();
     }
 
+    /** @return BelongsTo<Collection, $this> */
     public function collection(): BelongsTo
     {
         return $this->belongsTo(Collection::class);
     }
 
+    /** @return BelongsTo<WashingMachine, $this> */
     public function washingMachine(): BelongsTo
     {
         return $this->belongsTo(WashingMachine::class);
     }
 
+    /** @return HasMany<Payment, $this> */
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
     }
 
+    /** @return HasMany<DamageRecord, $this> */
     public function damageRecords(): HasMany
     {
         return $this->hasMany(DamageRecord::class);
     }
 
+    /** @return HasMany<OrderStatusHistory, $this> */
     public function statusHistory(): HasMany
     {
         return $this->hasMany(OrderStatusHistory::class);
     }
 
+    /** @return HasMany<OrderPackageLine, $this> */
     public function packageLines(): HasMany
     {
         return $this->hasMany(OrderPackageLine::class);
     }
 
+    /** @return HasOne<Receipt, $this> */
     public function receipt(): HasOne
     {
         return $this->hasOne(Receipt::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
@@ -110,6 +120,8 @@ class Order extends Model
      * who can actually act on the order, only (when
      * order.assignment_enabled is on) who a view-only staff member sees it
      * in their own list at all.
+     *
+     * @return BelongsTo<User, $this>
      */
     public function assignedTo(): BelongsTo
     {
@@ -119,6 +131,21 @@ class Order extends Model
     public function nextStatus(): ?string
     {
         return self::STAGE_SEQUENCE[$this->status] ?? null;
+    }
+
+    /**
+     * The order-assignment boundary in ONE place: with "assignment" switched
+     * on in Settings, staff who can't assign orders may only act on orders
+     * assigned to them. Used by every route that reaches an order by its id
+     * (view, receipt, advance, cancel, pay, report damage).
+     */
+    public function isAccessibleBy(User $user): bool
+    {
+        if (Setting::get('order.assignment_enabled', 'false') !== 'true' || $user->can('orders.assign')) {
+            return true;
+        }
+
+        return $this->assigned_to === $user->id;
     }
 
     public function isTerminal(): bool

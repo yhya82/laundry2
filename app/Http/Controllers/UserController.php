@@ -8,6 +8,7 @@ use App\Models\LoginEvent;
 use App\Models\User;
 use App\Rules\NotRecentlyUsedPassword;
 use App\Rules\UniquePhone;
+use App\Support\AdminGuard;
 use App\Support\AuditPresenter;
 use App\Support\PhoneNumber;
 use App\Support\SecurityPolicy;
@@ -15,6 +16,7 @@ use App\Support\SessionRevoker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
@@ -68,6 +70,10 @@ class UserController extends Controller
 
     public function update(Request $request, User $user): RedirectResponse
     {
+        // Only an Admin may edit an Admin (UserPolicy) -- an email change here
+        // plus "Forgot password" would otherwise hand over the account.
+        Gate::authorize('manage', $user);
+
         $request->merge(['phone' => PhoneNumber::normalize($request->input('phone'))]);
 
         // Per-user bag: only THIS user's edit form (list slide-over or
@@ -99,6 +105,7 @@ class UserController extends Controller
     public function setPassword(Request $request, User $user): RedirectResponse
     {
         abort_unless(auth()->user()->hasRole('Admin'), 403, 'Only an Admin can change passwords.');
+        Gate::authorize('manage', $user);
 
         // Their OWN password, from their own row: same safeguards as
         // Profile -- the current password is required (so an unattended
@@ -148,8 +155,14 @@ class UserController extends Controller
      */
     public function toggleActive(User $user): RedirectResponse
     {
+        Gate::authorize('manage', $user);
+
         if ($user->id === auth()->id()) {
             return back()->withErrors(['user' => 'You cannot deactivate your own account.']);
+        }
+
+        if (AdminGuard::wouldLeaveNoActiveAdmin($user, staysAdmin: true, staysActive: ! $user->is_active)) {
+            return back()->withErrors(['user' => AdminGuard::LAST_ADMIN_MESSAGE]);
         }
 
         $user->update(['is_active' => ! $user->is_active]);
@@ -242,10 +255,16 @@ class UserController extends Controller
 
     public function updateRoles(Request $request, User $user): RedirectResponse
     {
+        Gate::authorize('manage', $user);
+
         $validated = $request->validate([
             'roles' => ['array'],
             'roles.*' => ['string', 'exists:roles,name'],
         ]);
+
+        if (AdminGuard::wouldLeaveNoActiveAdmin($user, staysAdmin: in_array('Admin', $validated['roles'] ?? [], true), staysActive: true)) {
+            return back()->withErrors(['roles' => AdminGuard::LAST_ADMIN_MESSAGE]);
+        }
 
         $targetRoles = $validated['roles'] ?? [];
 
@@ -276,6 +295,9 @@ class UserController extends Controller
      */
     public function updateRolePermissions(Request $request, Role $role): RedirectResponse
     {
+        // The Admin role's permissions are for Admins alone to change.
+        abort_if($role->name === 'Admin' && ! auth()->user()->hasRole('Admin'), 403, 'Only an Admin can change the Admin role.');
+
         $validated = $request->validate([
             'permissions' => ['array'],
             'permissions.*' => ['string', 'exists:permissions,name'],

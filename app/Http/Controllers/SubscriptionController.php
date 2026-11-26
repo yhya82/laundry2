@@ -370,7 +370,7 @@ class SubscriptionController extends Controller
             'subscription_package_id' => ['required', 'exists:subscription_packages,id'],
             'collection_type' => ['required', 'in:scheduled,non_scheduled'],
             'collections_per_month' => ['required', 'integer', 'min:1', 'max:4'],
-            'max_clothes_per_cycle' => ['required', 'integer', 'min:1'],
+            'max_clothes_per_cycle' => ['required', 'integer', 'min:1', 'max:10000'],
         ], [
             'collections_per_month.min' => 'A subscription must have at least 1 collection per month.',
             'collections_per_month.max' => 'A subscription cannot have more than 4 collections per month.',

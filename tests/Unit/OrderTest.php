@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Models\Customer;
 use App\Models\Order;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class OrderTest extends TestCase
@@ -22,7 +23,7 @@ class OrderTest extends TestCase
             // status is deliberately not mass-assignable (see the security
             // review) -- set directly, the same escape hatch the app itself
             // never uses outside a handful of trusted, server-only spots.
-            $order = new Order();
+            $order = new Order;
             $order->status = $current;
             $this->assertSame($expectedNext, $order->nextStatus(), "Expected {$current} -> {$expectedNext}.");
         }
@@ -34,7 +35,7 @@ class OrderTest extends TestCase
         // Collection stage exists (processing done, still needs pickup), so
         // it still has a next status ('collection'). 'collection' itself is
         // the actual terminal state now.
-        $order = new Order();
+        $order = new Order;
         $order->status = 'completed';
         $this->assertSame('collection', $order->nextStatus());
 
@@ -47,7 +48,7 @@ class OrderTest extends TestCase
 
     public function test_is_terminal(): void
     {
-        $order = new Order();
+        $order = new Order;
 
         $order->status = 'collection';
         $this->assertTrue($order->isTerminal());
@@ -108,7 +109,7 @@ class OrderTest extends TestCase
         // status isn't mass-assignable, so this goes in as raw SQL -- the
         // app itself only ever does this through OrderController::cancel(),
         // already covered end-to-end in WorkflowsTest.
-        \Illuminate\Support\Facades\DB::statement("UPDATE orders SET status = 'cancelled' WHERE id = {$order->id}");
+        DB::statement("UPDATE orders SET status = 'cancelled' WHERE id = {$order->id}");
         $order = Order::find($order->id);
 
         // balanceDue() used to be forced to 0 once cancelled, which made a

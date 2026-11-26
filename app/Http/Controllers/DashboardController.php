@@ -8,8 +8,10 @@ use App\Models\Expense;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Subscription;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -31,15 +33,15 @@ class DashboardController extends Controller
             : collect();
 
         $todayRevenue = $user->can('payments.view')
-            ? Payment::where('status', '!=', 'refunded')->whereDate('created_at', today())->sum('amount')
+            ? Payment::netOfRefunds()->whereDate('created_at', today())->sum(DB::raw(Payment::NET_AMOUNT))
             : null;
 
         $monthRevenue = $user->can('payments.view')
-            ? Payment::where('status', '!=', 'refunded')->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])->sum('amount')
+            ? Payment::netOfRefunds()->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])->sum(DB::raw(Payment::NET_AMOUNT))
             : null;
 
         $yearRevenue = $user->can('payments.view')
-            ? Payment::where('status', '!=', 'refunded')->whereBetween('created_at', [now()->startOfYear(), now()->endOfYear()])->sum('amount')
+            ? Payment::netOfRefunds()->whereBetween('created_at', [now()->startOfYear(), now()->endOfYear()])->sum(DB::raw(Payment::NET_AMOUNT))
             : null;
 
         $activeSubs = $user->can('subscriptions.view')
@@ -104,12 +106,13 @@ class DashboardController extends Controller
      */
     private function revenueTrendSeries(string $period): Collection
     {
-        $paid = Payment::where('status', '!=', 'refunded');
+        // Net of refunds (see Payment::scopeNetOfRefunds).
+        $paid = Payment::netOfRefunds();
 
         return match ($period) {
             'day' => (function () use ($paid) {
                 $hourly = (clone $paid)->whereDate('created_at', now()->toDateString())
-                    ->selectRaw('HOUR(created_at) as bucket, SUM(amount) as total')
+                    ->selectRaw('HOUR(created_at) as bucket, SUM('.Payment::NET_AMOUNT.') as total')
                     ->groupBy('bucket')
                     ->pluck('total', 'bucket');
 
@@ -121,29 +124,29 @@ class DashboardController extends Controller
 
             'year' => (function () use ($paid) {
                 $monthly = (clone $paid)->whereBetween('created_at', [now()->startOfYear(), now()->endOfYear()])
-                    ->selectRaw('MONTH(created_at) as bucket, SUM(amount) as total')
+                    ->selectRaw('MONTH(created_at) as bucket, SUM('.Payment::NET_AMOUNT.') as total')
                     ->groupBy('bucket')
                     ->pluck('total', 'bucket');
 
                 return collect(range(1, 12))->map(fn ($month) => [
-                    'label' => \Carbon\Carbon::create()->month($month)->format('M'),
+                    'label' => Carbon::create()->month($month)->format('M'),
                     'total' => (float) ($monthly[$month] ?? 0),
                 ]);
             })(),
 
             'all' => (clone $paid)
-                ->selectRaw("DATE_FORMAT(created_at, '%Y-%m') as bucket, SUM(amount) as total")
+                ->selectRaw("DATE_FORMAT(created_at, '%Y-%m') as bucket, SUM(".Payment::NET_AMOUNT.') as total')
                 ->groupBy('bucket')
                 ->orderBy('bucket')
                 ->get()
                 ->map(fn ($row) => [
-                    'label' => \Carbon\Carbon::createFromFormat('Y-m', $row->bucket)->format('M Y'),
+                    'label' => Carbon::createFromFormat('Y-m', $row->bucket)->format('M Y'),
                     'total' => (float) $row->total,
                 ]),
 
             default => (function () use ($paid) {
                 $daily = (clone $paid)->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
-                    ->selectRaw('DAY(created_at) as bucket, SUM(amount) as total')
+                    ->selectRaw('DAY(created_at) as bucket, SUM('.Payment::NET_AMOUNT.') as total')
                     ->groupBy('bucket')
                     ->pluck('total', 'bucket');
 

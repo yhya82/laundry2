@@ -19,13 +19,18 @@ class PasswordChangeController extends Controller
     public function show(Request $request): View|RedirectResponse
     {
         $user = $request->user();
+        $belowPolicy = (bool) $request->session()->get('password_below_policy');
 
-        if (! $user->needsPasswordChange()) {
+        if (! $user->needsPasswordChange() && ! $belowPolicy) {
             return redirect()->route('dashboard');
         }
 
         return view('auth.change-password', [
-            'reason' => $user->must_change_password ? 'temporary' : 'expired',
+            'reason' => match (true) {
+                (bool) $user->must_change_password => 'temporary',
+                $user->passwordExpired() => 'expired',
+                default => 'policy',
+            },
         ]);
     }
 
@@ -45,6 +50,8 @@ class PasswordChangeController extends Controller
             'password' => $validated['password'],
             'must_change_password' => false,
         ])->save();
+
+        $request->session()->forget('password_below_policy');
 
         return redirect()->route('dashboard')->with('status', 'Password updated.');
     }

@@ -6,11 +6,12 @@ use App\Models\ActivityLog;
 use App\Models\LoginEvent;
 use App\Models\User;
 use App\Support\AuditPresenter;
+use App\Support\Csv;
+use App\Support\DateInput;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -64,11 +65,12 @@ class AuditController extends Controller
 
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Time', 'Source', 'Module', 'Action', 'What happened', 'By', 'Changes', 'Details']);
+            Csv::writeRow($out, ['Time', 'Source', 'Module', 'Action', 'What happened', 'By', 'Changes', 'Details']);
 
             foreach ($rows->chunk(500) as $chunk) {
                 foreach ($this->present($chunk) as $entry) {
-                    fputcsv($out, [
+                    // Names and descriptions are user-typed: no spreadsheet formulas.
+                    Csv::writeRow($out, [
                         $entry['when'],
                         $entry['source'] === 'security' ? 'Security' : 'Data change',
                         $entry['module'],
@@ -139,8 +141,8 @@ class AuditController extends Controller
             ->when(in_array($action, ['created', 'updated', 'deleted'], true), fn ($q) => $q->where('description', 'like', $action.' %')->whereNotIn('description', $accessDescriptions))
             ->when($action === 'access', fn ($q) => $q->whereIn('description', $accessDescriptions))
             ->when($request->filled('user'), fn ($q) => $q->where('causer_id', $request->integer('user')))
-            ->when($request->filled('from'), fn ($q) => $q->where('created_at', '>=', $request->input('from').' 00:00:00'))
-            ->when($request->filled('to'), fn ($q) => $q->where('created_at', '<=', $request->input('to').' 23:59:59'))
+            ->when($from = DateInput::parse($request->input('from')), fn ($q) => $q->where('created_at', '>=', $from->copy()->startOfDay()))
+            ->when($to = DateInput::parse($request->input('to')), fn ($q) => $q->where('created_at', '<=', $to->copy()->endOfDay()))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = trim((string) $request->input('q'));
                 $q->where(function ($w) use ($term) {
@@ -167,8 +169,8 @@ class AuditController extends Controller
             ->selectRaw("'security' as source, id, created_at")
             ->when($events, fn ($q) => $q->whereIn('event', $events))
             ->when($request->filled('user'), fn ($q) => $q->where(fn ($w) => $w->where('user_id', $request->integer('user'))->orWhere('actor_id', $request->integer('user'))))
-            ->when($request->filled('from'), fn ($q) => $q->where('created_at', '>=', $request->input('from').' 00:00:00'))
-            ->when($request->filled('to'), fn ($q) => $q->where('created_at', '<=', $request->input('to').' 23:59:59'))
+            ->when($from = DateInput::parse($request->input('from')), fn ($q) => $q->where('created_at', '>=', $from->copy()->startOfDay()))
+            ->when($to = DateInput::parse($request->input('to')), fn ($q) => $q->where('created_at', '<=', $to->copy()->endOfDay()))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = trim((string) $request->input('q'));
                 $q->where(fn ($w) => $w->where('email', 'like', '%'.$term.'%')->orWhere('ip_address', 'like', $term.'%'));

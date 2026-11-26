@@ -27,9 +27,7 @@ class RecordAuthenticationEvents
      */
     public const SIGNED_IN_COOKIE = 'lp_signed_in';
 
-    public function __construct(protected NotificationDispatcher $notifications)
-    {
-    }
+    public function __construct(protected NotificationDispatcher $notifications) {}
 
     public function handleLogin(Login $event): void
     {

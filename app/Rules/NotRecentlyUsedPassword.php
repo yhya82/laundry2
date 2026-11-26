@@ -16,9 +16,7 @@ use Illuminate\Support\Facades\Hash;
  */
 class NotRecentlyUsedPassword implements ValidationRule
 {
-    public function __construct(protected ?User $user)
-    {
-    }
+    public function __construct(protected ?User $user) {}
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {

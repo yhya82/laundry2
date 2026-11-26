@@ -437,7 +437,7 @@
                             </div>
                         @endif
                     </dl>
-                    @can('orders.manage')
+                    @can('payments.manage')
                         @if ($unpaidCycles->isNotEmpty() || $unpaidOrders->isNotEmpty())
                             <div class="mt-4 pt-4 border-t border-line space-y-2">
                                 <div class="font-mono text-xs uppercase tracking-wide text-ink-faint">Open Balances</div>
@@ -788,7 +788,7 @@
             @endforelse
         </div>
 
-        @can('orders.manage')
+        @can('payments.manage')
             @foreach ($unpaidCycles as $cycle)
                 @php $cycleDue = $cycle->balanceDue(); @endphp
                 <x-slide-panel name="record-cycle-payment-{{ $cycle->id }}" title="Record Payment" :open="$errors->any() && (int) old('subscription_cycle_id') === $cycle->id">
@@ -856,7 +856,7 @@
             @endforeach
         @endcan
 
-        @can('orders.manage')
+        @can('payments.manage')
             @foreach ($unpaidOrders as $order)
                 @php $orderDue = $order->balanceDue(); @endphp
                 <x-slide-panel name="record-payment-{{ $order->id }}" title="Record Payment" :open="$errors->any() && (int) old('order_id') === $order->id">

@@ -114,11 +114,11 @@ class MonitorHealth extends Command
         }
 
         try {
-            $stuck = DB::select("
+            $stuck = DB::select('
                 SELECT trx_id, trx_started, TIMESTAMPDIFF(SECOND, trx_started, NOW()) AS seconds_open
                 FROM information_schema.innodb_trx
                 WHERE TIMESTAMPDIFF(SECOND, trx_started, NOW()) > 30
-            ");
+            ');
         } catch (\Throwable $e) {
             // information_schema.innodb_trx isn't available on every
             // MySQL-compatible target (e.g. some managed/read-replica
@@ -181,7 +181,7 @@ class MonitorHealth extends Command
         }
 
         try {
-            Mail::raw("Health check found problems on ".config('app.name').":\n\n{$message}", function ($mail) use ($to) {
+            Mail::raw('Health check found problems on '.config('app.name').":\n\n{$message}", function ($mail) use ($to) {
                 $mail->to($to)->subject('[ABC Laundry] Health check alert');
             });
         } catch (\Throwable $e) {

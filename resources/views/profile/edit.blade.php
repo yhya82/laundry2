@@ -10,8 +10,6 @@
             @include('profile.partials.update-password-form')
         </div>
 
-        <div class="p-6 bg-surface border border-line rounded-2xl">
-            @include('profile.partials.delete-user-form')
-        </div>
+        {{-- No "Delete account": staff are deactivated by an Admin, never deleted -- every order, payment and audit row they touched keeps their name. --}}
     </div>
 </x-app-layout>

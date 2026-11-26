@@ -22,10 +22,25 @@
             </svg>
             <div class="min-w-0">
                 <p class="text-sm font-semibold text-critical">{{ $errors->first('login') }}</p>
+                @if ($errors->has('login_fields'))
+                    {{-- Helpful without saying WHICH field was wrong. --}}
+                    <p class="text-xs text-ink-muted mt-0.5">Check your email and password, and that Caps Lock is off.</p>
+                @endif
                 @if ($errors->has('login_hint'))
                     <p class="text-xs text-ink-muted mt-0.5">{{ $errors->first('login_hint') }}</p>
                 @endif
+                @if (Route::has('password.request'))
+                    <a href="{{ route('password.request') }}" class="mt-1.5 inline-block text-xs font-semibold text-accent-ink hover:underline">Forgot your password?</a>
+                @endif
             </div>
+        </div>
+    @endif
+
+    {{-- The page was left open so long its security token expired (was a bare "Page Expired" error). --}}
+    @if (session('login_expired'))
+        <div class="mb-5 rounded-xl border border-line-strong bg-surface-2 p-3" role="status">
+            <p class="text-sm font-semibold text-ink">This page was open too long.</p>
+            <p class="text-xs text-ink-muted mt-0.5">For your security it expired. Please sign in again.</p>
         </div>
     @endif
 
@@ -60,7 +75,8 @@
             <x-input-label for="password" :value="__('Password')" />
             <x-password-input id="password" name="password" required :autofocus="$focus === 'password'" autocomplete="current-password" aria-describedby="password-error" :aria-invalid="$passwordInvalid ? 'true' : 'false'" class="{{ $passwordInvalid ? $invalidClasses : '' }}" />
             @if ($badCredentials)
-                <p id="password-error" class="mt-1.5 text-xs text-critical">Check your email and password, then try again.</p>
+                {{-- Shown in the alert box above; kept here only for screen readers (aria-describedby). --}}
+                <p id="password-error" class="sr-only">Invalid credentials. Check your email and password, and that Caps Lock is off.</p>
             @else
                 <x-input-error id="password-error" :messages="$errors->get('password')" class="mt-1.5 !text-xs" />
             @endif
