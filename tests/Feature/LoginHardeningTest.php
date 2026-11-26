@@ -53,7 +53,7 @@ class LoginHardeningTest extends TestCase
             $this->flushSession();
         }
 
-        $this->assertSame(['Invalid credentials.', 'invalid', '4 attempts left before a 15-minute lock.'], $answers['nobody@laundry.test']);
+        $this->assertSame(['Invalid credentials.', 'invalid', '4 attempts left before lockout.'], $answers['nobody@laundry.test']);
         $this->assertSame($answers['nobody@laundry.test'], $answers['real@laundry.test']);
         $this->assertSame($answers['nobody@laundry.test'], $answers['gone@laundry.test']);
         $this->assertGuest();
@@ -73,14 +73,53 @@ class LoginHardeningTest extends TestCase
         Hash::shouldHaveReceived('check')->once();
     }
 
-    public function test_a_failed_sign_in_shows_a_caps_lock_tip_and_a_forgot_password_link(): void
+    public function test_a_failed_sign_in_shows_the_message_under_the_fields_which_turn_red_and_shake(): void
     {
         $this->from('/login')->post('/login', ['email' => 'nobody@laundry.test', 'password' => 'x']);
+        $html = $this->get('/login')->getContent();
+
+        // The message sits AFTER the password field, not in a box at the top.
+        $this->assertGreaterThan(strpos($html, 'id="password"'), strpos($html, 'data-login-error'));
+        $this->assertStringContainsString('Invalid credentials.', $html);
+        $this->assertStringContainsString('4 attempts left before lockout.', $html);
+        $this->assertStringNotContainsString('minute', $html, 'the attempts line must not mention a time');
+
+        // Both fields are red (marked invalid) and shake; the message animates in.
+        $this->assertSame(2, substr_count($html, 'aria-invalid="true"'));
+        $this->assertSame(2, substr_count($html, 'motion-safe:animate-shake'));
+        $this->assertStringContainsString('motion-safe:animate-error-in', $html);
+        $this->assertStringContainsString('role="alert"', $html);
+
+        $this->assertStringContainsString('Forgot your password?', $html);
+        $this->assertStringContainsString('Caps Lock is on', $html); // the live warning under the field
+    }
+
+    public function test_the_lock_message_says_how_long_and_sits_under_the_fields_too(): void
+    {
+        $this->security('lockout_attempts', '3');
+        $this->security('lockout_minutes', '10');
+        foreach (range(1, 3) as $i) {
+            $this->from('/login')->post('/login', ['email' => 'nobody@laundry.test', 'password' => "x{$i}"]);
+        }
 
         $this->get('/login')
-            ->assertSee('Check your email and password, and that Caps Lock is off.')
-            ->assertSee('Forgot your password?')
-            ->assertSee('Caps Lock is on'); // the live warning under the password field
+            ->assertSee('Too many failed attempts.')
+            ->assertSee('Try again in 10 minutes or ask an Admin.')
+            ->assertSee('data-login-error', false)
+            ->assertSee('motion-safe:animate-shake', false);
+    }
+
+    public function test_too_many_sign_in_requests_return_to_the_form_instead_of_a_429_page(): void
+    {
+        foreach (range(1, 30) as $i) {
+            $this->post('/login', ['email' => "a{$i}@laundry.test", 'password' => 'x']);
+        }
+
+        $this->post('/login', ['email' => 'last@laundry.test', 'password' => 'x'])
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['login' => 'Too many attempts.', 'login_hint' => 'Try again in a minute or ask an Admin.']);
+
+        $this->get('/login')->assertSee('data-login-error', false)->assertSee('Too many attempts.');
     }
 
     // ---- Lockouts ----------------------------------------------------------
@@ -94,9 +133,11 @@ class LoginHardeningTest extends TestCase
         $user = User::factory()->create(['password' => 'Correct-horse-9']);
         $response = $this->post('/login', ['email' => $user->email, 'password' => 'Correct-horse-9']);
 
-        // Stopped either by the request throttle (429) or the device lockout.
-        $this->assertTrue(
-            $response->status() === 429 || session('errors')?->first('login') === 'Too many failed attempts.',
+        // Stopped either by the request throttle ("Too many attempts.") or
+        // the device lockout ("Too many failed attempts.").
+        $this->assertContains(
+            session('errors')?->first('login'),
+            ['Too many attempts.', 'Too many failed attempts.'],
             'a device that failed 30 times across different emails was let straight in'
         );
         $this->assertGuest();
@@ -148,7 +189,7 @@ class LoginHardeningTest extends TestCase
         $this->post('/logout');
 
         $this->post('/login', ['email' => $user->email, 'password' => 'wrong'])
-            ->assertSessionHasErrors(['login_hint' => '2 attempts left before a 15-minute lock.']);
+            ->assertSessionHasErrors(['login_hint' => '2 attempts left before lockout.']);
     }
 
     // ---- Throttles ---------------------------------------------------------

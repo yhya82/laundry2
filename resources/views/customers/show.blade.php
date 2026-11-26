@@ -307,6 +307,22 @@
                        <span class="text-ink-faint">&rarr;</span>
                        </a>
 
+                       {{-- Owing only subscription fees: they can still record a visit on the
+                            running subscription. An unpaid walk-in order blocks that too. --}}
+                       @if (! $owesOnWalkIn && $subscriptionOrderState === 'open')
+                         <a href="{{ route('orders.create', ['customer' => $customer->id]) }}" data-use-subscription-while-owing
+                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-ink hover:bg-success-soft hover:text-success transition-colors">
+                           <span class="w-8 h-8 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none">
+                             <x-nav-icon name="repeat" class="w-4 h-4" />
+                           </span>
+                           <span class="flex-1">
+                             <span class="block">Use Subscription</span>
+                             <span class="block text-xs text-ink-faint font-normal">Walk-in orders and renewals stay locked until paid</span>
+                           </span>
+                           <span class="text-ink-faint">&rarr;</span>
+                         </a>
+                       @endif
+
                        @elseif ($subscriptionOrderState === 'open' || $subscriptionOrderState === 'exhausted')
                            <button type="button"
                                 @click="$dispatch('open-panel', 'new-order-choice')"

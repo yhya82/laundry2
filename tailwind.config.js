@@ -35,6 +35,24 @@ export default {
                 'pill-bg': 'var(--color-neutral-pill-bg)',
                 'pill-ink': 'var(--color-neutral-pill-ink)',
             },
+            // Login errors: the fields shake once, the message slides in.
+            // Used with motion-safe: so "reduce motion" devices skip them.
+            keyframes: {
+                shake: {
+                    '0%, 100%': { transform: 'translateX(0)' },
+                    '15%, 55%': { transform: 'translateX(-6px)' },
+                    '35%, 75%': { transform: 'translateX(6px)' },
+                    '90%': { transform: 'translateX(-2px)' },
+                },
+                'error-in': {
+                    from: { opacity: '0', transform: 'translateY(-4px)' },
+                    to: { opacity: '1', transform: 'translateY(0)' },
+                },
+            },
+            animation: {
+                shake: 'shake 0.4s ease-in-out 1',
+                'error-in': 'error-in 0.25s ease-out 1',
+            },
         },
     },
 

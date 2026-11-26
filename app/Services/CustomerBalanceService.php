@@ -81,6 +81,24 @@ class CustomerBalanceService
             ->values();
     }
 
+    /**
+     * Does the customer owe on a WALK-IN order (not just subscription fees)?
+     * Owing only subscription fees still lets them record visits on their
+     * running subscription; an unpaid walk-in order blocks that too.
+     */
+    public function owesOnWalkInOrders(Customer $customer): bool
+    {
+        return self::hasWalkInDebt($this->outstandingItems($customer));
+    }
+
+    /**
+     * @param  Collection<int, array{type: string, model: Order|SubscriptionCycle, label: string, date: Carbon, due: float}>  $items  from outstandingItems()
+     */
+    public static function hasWalkInDebt(Collection $items): bool
+    {
+        return $items->contains(fn (array $item) => $item['type'] === 'order' && $item['model']->order_source === 'walk_in');
+    }
+
     public function outstandingTotal(Customer $customer): float
     {
         return round($this->outstandingItems($customer)->sum('due'), 2);

@@ -162,7 +162,7 @@ class TerminalOutstandingBalanceTest extends TestCase
         $this->assertSame($before, Payment::count());
     }
 
-    public function test_walk_in_use_subscription_and_new_subscription_are_all_refused_while_owing(): void
+    public function test_walk_in_and_new_subscription_are_refused_while_owing(): void
     {
         $subscription = $this->unpaidSubscription();
         $customer = $subscription->customer;
@@ -171,8 +171,6 @@ class TerminalOutstandingBalanceTest extends TestCase
             ->call('selectCustomer', $customer->id)
             ->set('forceWalkIn', true)
             ->assertSet('forceWalkIn', false)
-            ->call('useExistingSubscription')
-            ->assertSet('collectionId', null)
             ->assertDontSee('Walk-in Order');
 
         // A subscription customer with no active subscription who owes on an old order.
@@ -190,6 +188,84 @@ class TerminalOutstandingBalanceTest extends TestCase
             ->assertOk()
             ->assertDontSee("\$dispatch('open-panel', 'new-subscription')", false)
             ->assertSee('Settle Outstanding Balance');
+    }
+
+    // ---- Use Subscription while owing ---------------------------------------
+    // Owing ONLY subscription fees still allows recording a visit on the
+    // running subscription; an unpaid WALK-IN order blocks that too.
+
+    public function test_owing_only_subscription_fees_still_allows_use_subscription(): void
+    {
+        $subscription = $this->unpaidSubscription(); // only the cycle fee is owed
+        $customer = $subscription->customer;
+
+        // Terminal: the balance card offers Use Subscription, and it works.
+        Livewire::test('laundry-terminal')
+            ->call('selectCustomer', $customer->id)
+            ->assertSee('data-outstanding-balance', false)
+            ->assertSee('data-use-subscription-while-owing', false)
+            ->assertSee('Walk-in orders and renewals are locked until this is paid.')
+            ->call('useExistingSubscription')
+            ->assertNotSet('collectionId', null);
+
+        // ...while a walk-in is still refused.
+        Livewire::test('laundry-terminal')
+            ->call('selectCustomer', $customer->id)
+            ->set('forceWalkIn', true)
+            ->assertSet('forceWalkIn', false);
+
+        // Profile: Use Subscription sits next to Settle Outstanding Balance,
+        // and its link drops straight into recording the visit.
+        $this->get(route('customers.show', $customer))
+            ->assertSee('Settle Outstanding Balance')
+            ->assertSee('data-use-subscription-while-owing', false);
+        Livewire::withQueryParams([])->test('laundry-terminal', ['customerId' => $customer->id])
+            ->assertNotSet('collectionId', null);
+    }
+
+    public function test_an_unpaid_walk_in_order_blocks_use_subscription_everywhere(): void
+    {
+        $subscription = $this->unpaidSubscription();
+        $customer = $subscription->customer;
+        $this->unpaidOrder($customer, 120); // a walk-in order on top of the cycle fee
+
+        // Terminal button: refused, with the reason shown.
+        Livewire::test('laundry-terminal')
+            ->call('selectCustomer', $customer->id)
+            ->assertDontSee('data-use-subscription-while-owing', false)
+            ->assertSee('An unpaid walk-in order must be settled before recording a visit on their subscription.')
+            ->call('useExistingSubscription')
+            ->assertSet('collectionId', null);
+
+        // A direct ?customer= link doesn't slip into the visit either.
+        Livewire::test('laundry-terminal', ['customerId' => $customer->id])
+            ->assertSet('collectionId', null)
+            ->assertSee('data-outstanding-balance', false);
+
+        // Nor does "Record collection" from the Collections page.
+        $collection = $subscription->currentCycle()->collections()->where('status', 'scheduled')->first();
+        Livewire::test('laundry-terminal', ['collectionId' => $collection->id])
+            ->assertSet('collectionId', null)
+            ->assertSet('customerId', $customer->id);
+
+        // Profile: no Use Subscription link.
+        $this->get(route('customers.show', $customer))
+            ->assertSee('Settle Outstanding Balance')
+            ->assertDontSee('data-use-subscription-while-owing', false);
+    }
+
+    public function test_once_the_walk_in_order_is_paid_use_subscription_comes_back(): void
+    {
+        $subscription = $this->unpaidSubscription();
+        $customer = $subscription->customer;
+        $order = $this->unpaidOrder($customer, 120);
+
+        $this->post(route('orders.payments.record', $order), ['amount' => 120, 'method' => 'cash'])->assertSessionHasNoErrors();
+
+        // Only the cycle fee is left: Use Subscription is offered again.
+        Livewire::test('laundry-terminal')
+            ->call('selectCustomer', $customer->id)
+            ->assertSee('data-use-subscription-while-owing', false);
     }
 
     public function test_staff_who_cant_take_payments_see_the_balance_but_no_pay_button(): void

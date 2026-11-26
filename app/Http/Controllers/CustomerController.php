@@ -97,6 +97,10 @@ class CustomerController extends Controller
             + $unpaidCycles->sum(fn ($cycle) => $cycle->balanceDue());
         $hasOutstandingBalance = $stats['balanceDue'] > 0;
 
+        // Owing only subscription fees still allows "Use Subscription"; an
+        // unpaid WALK-IN order blocks that too (same rule as the Terminal).
+        $owesOnWalkIn = $orders->contains(fn ($order) => $order->status !== 'cancelled' && $order->order_source === 'walk_in' && $order->balanceDue() > 0);
+
         // Every order still owing something, oldest first -- each gets its
         // own quick-pay action on the profile rather than steering staff
         // toward settling only the single oldest one. Cancelled orders are
@@ -198,7 +202,8 @@ class CustomerController extends Controller
             'creditTransactions',
             'subscriptionPackages',
             'subscriptionOrderState',
-            'hasOutstandingBalance'
+            'hasOutstandingBalance',
+            'owesOnWalkIn'
         ));
     }
 

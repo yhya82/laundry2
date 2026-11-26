@@ -141,7 +141,8 @@ class LoginRequest extends FormRequest
             // Tells the form to outline both fields and put the cursor back
             // in the password field (never says WHICH was wrong).
             'login_fields' => 'invalid',
-            'login_hint' => $left.' '.Str::plural('attempt', $left).' left before a '.SecurityPolicy::lockoutMinutes().'-minute lock.',
+            // No time here (only on the lock message itself).
+            'login_hint' => $left.' '.Str::plural('attempt', $left).' left before lockout.',
         ]);
     }
 
@@ -177,7 +178,8 @@ class LoginRequest extends FormRequest
 
         return ValidationException::withMessages([
             'login' => 'Too many failed attempts.',
-            'login_hint' => 'Sign-in is locked for now. Try again in '.$minutes.' '.Str::plural('minute', $minutes).', or ask an Admin.',
+            'login_fields' => 'locked',
+            'login_hint' => 'Try again in '.$minutes.' '.Str::plural('minute', $minutes).' or ask an Admin.',
         ]);
     }
 

@@ -230,11 +230,20 @@ new class extends Component
         $this->forceWalkIn = $forceWalkIn;
 
         if ($collectionId !== null) {
+            // Livewire has already copied the mount argument into the public
+            // $collectionId property; only keep it once it passes the checks.
+            $this->collectionId = null;
             $collection = Collection::with('subscription')->find($collectionId);
 
             if ($collection && $collection->status === 'scheduled' && $collection->subscription->status === 'active') {
-                $this->collectionId = $collectionId;
                 $this->customerId = $collection->subscription->customer_id;
+
+                // Same rule as "Use Subscription": an unpaid walk-in order
+                // blocks recording visits. They land on the customer with the
+                // balance card (Pay balance) instead.
+                if (! $this->owesOnWalkIn) {
+                    $this->collectionId = $collectionId;
+                }
             }
         } elseif ($customerId !== null && Customer::whereKey($customerId)->exists()) {
             $this->customerId = $customerId;
@@ -532,16 +541,39 @@ new class extends Component
     }
 
     /**
-     * A customer who owes anything can't start ANY new order here -- walk-in,
-     * use subscription, renew, or a new subscription -- until it's settled
+     * A customer who owes anything can't start NEW business here -- a
+     * walk-in order, a renewal, or a new subscription -- until it's settled
      * (same rule as the customer profile). Checked the moment they're
      * selected, so staff never build an order that would be refused.
-     * Recording an already-scheduled visit (collection mode) isn't affected.
+     *
+     * Recording a visit on their RUNNING subscription is separate: allowed
+     * while they owe only subscription fees, blocked once a walk-in order
+     * is unpaid (see owesOnWalkIn / canUseSubscriptionWhileOwing).
      */
     #[Computed]
     public function blockedByBalance(): bool
     {
         return ! $this->isSubscriptionMode && $this->outstandingTotal > 0;
+    }
+
+    /** Does the selected customer owe on a walk-in order (not just subscription fees)? */
+    #[Computed]
+    public function owesOnWalkIn(): bool
+    {
+        return CustomerBalanceService::hasWalkInDebt($this->outstandingItems);
+    }
+
+    /**
+     * Owes money, but only subscription fees, and has a running cycle: the
+     * red balance card still offers "Use Subscription".
+     */
+    #[Computed]
+    public function canUseSubscriptionWhileOwing(): bool
+    {
+        return $this->blockedByBalance
+            && ! $this->owesOnWalkIn
+            && $this->needsSubscriptionDecision
+            && $this->subscriptionOrderState === 'open';
     }
 
     /**
@@ -793,7 +825,9 @@ public function selectCustomer(int $id): void
      */
     protected function resolveSubscriptionFromQueryString(): void
     {
-        if ($this->forceWalkIn) {
+        // An unpaid walk-in order blocks recording a subscription visit,
+        // even through a direct ?customer= link.
+        if ($this->forceWalkIn || $this->owesOnWalkIn) {
             return;
         }
 
@@ -842,7 +876,8 @@ public function selectCustomer(int $id): void
      */
     public function useExistingSubscription(): void
     {
-        if ($this->selectedCustomer?->customer_type !== 'subscription' || $this->blockedByBalance) {
+        // Owing only subscription fees is fine; an unpaid walk-in order isn't.
+        if ($this->selectedCustomer?->customer_type !== 'subscription' || $this->owesOnWalkIn) {
             return;
         }
 
@@ -2380,6 +2415,20 @@ if (! $collection || $collection->status !== 'scheduled') {
                                             @endcan
                                             <button type="button" wire:click="clearCustomer" class="inline-flex items-center px-3 py-1.5 rounded-lg border border-line-strong bg-surface text-ink-muted hover:text-ink text-xs font-semibold transition-colors">Change customer</button>
                                         </div>
+
+                                        {{-- Owing only subscription fees still allows recording a visit on the
+                                             running subscription; an unpaid walk-in order doesn't. --}}
+                                        @if ($this->canUseSubscriptionWhileOwing)
+                                            <div class="mt-3 pt-3 border-t border-red-500/20 flex flex-wrap items-center justify-between gap-2" data-use-subscription-while-owing>
+                                                <p class="text-xs text-ink-muted">Walk-in orders and renewals are locked until this is paid.</p>
+                                                <button type="button" wire:click="useExistingSubscription" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-success-soft text-success text-xs font-semibold hover:bg-success hover:text-white transition-colors">
+                                                    <x-nav-icon name="repeat" class="w-3.5 h-3.5" />
+                                                    Use Subscription
+                                                </button>
+                                            </div>
+                                        @elseif ($this->owesOnWalkIn && $this->needsSubscriptionDecision && $this->subscriptionOrderState === 'open')
+                                            <p class="mt-3 pt-3 border-t border-red-500/20 text-xs text-ink-muted" data-walk-in-debt-blocks-subscription>An unpaid walk-in order must be settled before recording a visit on their subscription.</p>
+                                        @endif
                                     </div>
                                 </div>
                             </div>

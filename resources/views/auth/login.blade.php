@@ -14,28 +14,6 @@
         </div>
     @endif
 
-    {{-- Login problems (wrong details, locked, deactivated) as one clear alert. --}}
-    @if ($errors->has('login'))
-        <div class="mb-5 flex items-start gap-2.5 rounded-xl border border-critical bg-critical-soft px-3.5 py-3" role="alert">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" class="w-5 h-5 flex-none text-critical" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-            </svg>
-            <div class="min-w-0">
-                <p class="text-sm font-semibold text-critical">{{ $errors->first('login') }}</p>
-                @if ($errors->has('login_fields'))
-                    {{-- Helpful without saying WHICH field was wrong. --}}
-                    <p class="text-xs text-ink-muted mt-0.5">Check your email and password, and that Caps Lock is off.</p>
-                @endif
-                @if ($errors->has('login_hint'))
-                    <p class="text-xs text-ink-muted mt-0.5">{{ $errors->first('login_hint') }}</p>
-                @endif
-                @if (Route::has('password.request'))
-                    <a href="{{ route('password.request') }}" class="mt-1.5 inline-block text-xs font-semibold text-accent-ink hover:underline">Forgot your password?</a>
-                @endif
-            </div>
-        </div>
-    @endif
-
     {{-- The page was left open so long its security token expired (was a bare "Page Expired" error). --}}
     @if (session('login_expired'))
         <div class="mb-5 rounded-xl border border-line-strong bg-surface-2 p-3" role="status">
@@ -45,9 +23,10 @@
     @endif
 
     @php
-        // Wrong email or password: both fields are outlined (we never say
-        // WHICH one was wrong) and the cursor goes back to the password.
-        $badCredentials = $errors->has('login_fields');
+        // A failed sign-in (wrong details, locked, or too many requests):
+        // both fields turn red and shake -- we never say WHICH one was wrong
+        // -- and the message appears under the password field.
+        $badCredentials = $errors->has('login');
         $emailInvalid = $errors->has('email') || $badCredentials;
         $passwordInvalid = $errors->has('password') || $badCredentials;
 
@@ -58,25 +37,49 @@
             default => 'email',
         };
 
-        // "!" so the red error border wins over the input's normal (and focus) border.
-        $invalidClasses = '!border-critical focus:!ring-critical';
+        // "!" so the red error border wins over the input's normal (and focus)
+        // border; the soft red glow makes it obvious at a glance.
+        $invalidClasses = '!border-critical focus:!ring-critical !shadow-[0_0_0_3px_rgba(220,38,38,0.15)]';
+
+        // Shake once per failed attempt (off for "reduce motion").
+        $shake = $badCredentials ? 'motion-safe:animate-shake' : '';
     @endphp
 
     <form method="POST" action="{{ route('login') }}" class="space-y-4" novalidate>
         @csrf
 
-        <div>
+        <div class="{{ $shake }}">
             <x-input-label for="email" :value="__('Email')" />
-            <x-text-input id="email" class="block w-full {{ $emailInvalid ? $invalidClasses : '' }}" type="email" name="email" :value="old('email')" required :autofocus="$focus === 'email'" autocomplete="username" aria-describedby="email-error" :aria-invalid="$emailInvalid ? 'true' : 'false'" />
+            <x-text-input id="email" class="block w-full {{ $emailInvalid ? $invalidClasses : '' }}" type="email" name="email" :value="old('email')" required :autofocus="$focus === 'email'" autocomplete="username" :aria-describedby="$badCredentials ? 'login-error' : 'email-error'" :aria-invalid="$emailInvalid ? 'true' : 'false'" />
             <x-input-error id="email-error" :messages="$errors->get('email')" class="mt-1.5 !text-xs" />
         </div>
 
         <div>
-            <x-input-label for="password" :value="__('Password')" />
-            <x-password-input id="password" name="password" required :autofocus="$focus === 'password'" autocomplete="current-password" aria-describedby="password-error" :aria-invalid="$passwordInvalid ? 'true' : 'false'" class="{{ $passwordInvalid ? $invalidClasses : '' }}" />
+            <div class="{{ $shake }}">
+                <x-input-label for="password" :value="__('Password')" />
+                <x-password-input id="password" name="password" required :autofocus="$focus === 'password'" autocomplete="current-password" :aria-describedby="$badCredentials ? 'login-error' : 'password-error'" :aria-invalid="$passwordInvalid ? 'true' : 'false'" class="{{ $passwordInvalid ? $invalidClasses : '' }}" />
+            </div>
+
             @if ($badCredentials)
-                {{-- Shown in the alert box above; kept here only for screen readers (aria-describedby). --}}
-                <p id="password-error" class="sr-only">Invalid credentials. Check your email and password, and that Caps Lock is off.</p>
+                {{-- The sign-in problem, right under the fields (role=alert: read out
+                     when it appears). E.g. "Invalid credentials." + "4 attempts left
+                     before lockout.", or "Too many failed attempts." + "Try again in
+                     10 minutes or ask an Admin." --}}
+                <div id="login-error" role="alert" data-login-error
+                    class="mt-2.5 flex items-start gap-2 rounded-lg border border-critical bg-critical-soft px-3 py-2.5 motion-safe:animate-error-in">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" class="w-[18px] h-[18px] flex-none text-critical mt-px" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+                    </svg>
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-critical">{{ $errors->first('login') }}</p>
+                        @if ($errors->has('login_hint'))
+                            <p class="text-xs text-ink-muted mt-0.5">{{ $errors->first('login_hint') }}</p>
+                        @endif
+                        @if (Route::has('password.request'))
+                            <a href="{{ route('password.request') }}" class="mt-1 inline-block text-xs font-semibold text-accent-ink hover:underline">Forgot your password?</a>
+                        @endif
+                    </div>
+                </div>
             @else
                 <x-input-error id="password-error" :messages="$errors->get('password')" class="mt-1.5 !text-xs" />
             @endif

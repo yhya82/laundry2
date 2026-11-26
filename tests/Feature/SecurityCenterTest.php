@@ -196,7 +196,7 @@ class SecurityCenterTest extends TestCase
 
         $this->from('/login')->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope'])
             ->assertSessionHasErrors(['login' => 'Invalid credentials.'])
-            ->assertSessionHasErrors(['login_hint' => '4 attempts left before a 15-minute lock.']);
+            ->assertSessionHasErrors(['login_hint' => '4 attempts left before lockout.']);
 
         $this->assertGuest();
         $this->assertDatabaseHas('login_events', [
@@ -228,10 +228,10 @@ class SecurityCenterTest extends TestCase
         $this->security('lockout_minutes', '10');
         User::factory()->create(['email' => 'awa@laundry.test']);
 
-        $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-1'])->assertSessionHasErrors(['login_hint' => '2 attempts left before a 10-minute lock.']);
+        $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-1'])->assertSessionHasErrors(['login_hint' => '2 attempts left before lockout.']);
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-2']);
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'nope-3'])
-            ->assertSessionHasErrors(['login' => 'Too many failed attempts.', 'login_hint' => 'Sign-in is locked for now. Try again in 10 minutes, or ask an Admin.']);
+            ->assertSessionHasErrors(['login' => 'Too many failed attempts.', 'login_hint' => 'Try again in 10 minutes or ask an Admin.']);
 
         // Even the right password is refused while locked.
         $this->post('/login', ['email' => 'awa@laundry.test', 'password' => 'password'])
@@ -291,7 +291,7 @@ class SecurityCenterTest extends TestCase
         $this->assertStringNotContainsString('autofocus', $input($html, 'email'));
         $this->assertStringContainsString('aria-invalid="true"', $input($html, 'password'));
         $this->assertStringContainsString('autofocus', $input($html, 'password'));
-        $this->assertStringContainsString('Check your email and password, and that Caps Lock is off.', $html);
+        $this->assertStringContainsString('data-login-error', $html);
 
         // Missing email: cursor in the email field.
         $this->post('/login', ['email' => '', 'password' => 'x']);

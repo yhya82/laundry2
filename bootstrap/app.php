@@ -56,6 +56,19 @@ return Application::configure(basePath: dirname(__DIR__))
         // (Laravel turns the TokenMismatchException into a 419 HttpException
         // before these callbacks run, so that's what is matched here.)
         $exceptions->render(function (HttpException $e, Request $request) {
+            // Too many sign-in requests from this device (the throttle:login
+            // route limit): back to the form with the message under the
+            // fields, instead of a bare "429 Too Many Requests" page.
+            if ($e->getStatusCode() === 429 && $request->isMethod('post') && $request->is('login')) {
+                return redirect()->route('login')
+                    ->withInput($request->only('email'))
+                    ->withErrors([
+                        'login' => 'Too many attempts.',
+                        'login_fields' => 'throttled',
+                        'login_hint' => 'Try again in a minute or ask an Admin.',
+                    ]);
+            }
+
             if ($e->getStatusCode() === 419 && $request->is('login', 'logout')) {
                 return redirect()->route('login')
                     ->withInput($request->only('email'))
