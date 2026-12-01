@@ -48,7 +48,12 @@
                 @elseif ($hasOutstandingBalance && Auth::user()->can('subscriptions.manage'))
                     <x-renew-blocked-notice :customer="$customer" />
                 @elseif ($canRenew)
-                    <button type="button" @click="open = false; $dispatch('open-panel', 'renew-cycle-choice-{{ $subscription->id }}')" class="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line-strong text-sm font-medium text-ink hover:border-accent hover:bg-accent-soft transition-colors w-full text-left">
+                    {{-- In the Terminal ($live) Renew opens the same slide-over as a new
+                         subscription (openRenewal); elsewhere, the renew pop-up. --}}
+                    <button type="button"
+                        @if ($live) wire:click="openRenewal" @click="open = false" @else @click="open = false; $dispatch('open-panel', 'renew-cycle-choice-{{ $subscription->id }}')" @endif
+                        data-renew-button
+                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line-strong text-sm font-medium text-ink hover:border-accent hover:bg-accent-soft transition-colors w-full text-left">
                         <span class="w-8 h-8 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none"><x-nav-icon name="repeat" class="w-4 h-4" /></span>
                         <span class="flex-1">
                             <span class="block">Renew</span>
@@ -79,8 +84,9 @@
     </div>
 </div>
 
-@if ($canRenew)
-    {{-- Deliberately a sibling of (not nested inside) the choice modal above --
+@if ($canRenew && ! $live)
+    {{-- (Not in the Terminal: there Renew uses the subscription slide-over.)
+         Deliberately a sibling of (not nested inside) the choice modal above --
          nested inside it, the Renew button's "open = false" (closing the
          choice modal) would apply display:none to that whole subtree and hide
          this modal's markup right along with it, even though its own local

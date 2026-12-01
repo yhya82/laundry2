@@ -4,7 +4,7 @@
     <div
         x-data="{
             init() {
-                window.Echo.channel('payments').listen('.payment.status-changed', (e) => {
+                window.Echo.private('payments').listen('.payment.status-changed', (e) => {
                     document.querySelectorAll('[data-payment-status=\'' + e.paymentId + '\']').forEach((el) => {
                         window.applyStatusPill(el, e.toStatus);
                     });

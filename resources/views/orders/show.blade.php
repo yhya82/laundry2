@@ -204,7 +204,7 @@
             classes: @js($statusToneClasses),
             label() { return this.status.charAt(0).toUpperCase() + this.status.slice(1).replace('_', ' '); },
             init() {
-                window.Echo.channel('orders').listen('.order.status-changed', (e) => {
+                window.Echo.private('orders').listen('.order.status-changed', (e) => {
                     if (e.orderId === {{ $order->id }}) {
                         this.status = e.toStatus;
                     }
@@ -258,7 +258,7 @@
                 return this.futureLabels[stage];
             },
             init() {
-                window.Echo.channel('orders').listen('.order.status-changed', (e) => {
+                window.Echo.private('orders').listen('.order.status-changed', (e) => {
                     if (e.orderId !== {{ $order->id }}) return;
                     this.status = e.toStatus;
                     const idx = this.stages.indexOf(e.toStatus);
@@ -782,7 +782,7 @@
                         } catch (e) {}
                     },
                     init() {
-                        window.Echo.channel('orders').listen('.order.status-changed', (e) => {
+                        window.Echo.private('orders').listen('.order.status-changed', (e) => {
                             const machine = this.machines.find(m => m.id === e.washingMachineId);
                             if (! machine) return;
                             machine.busy = e.toStatus === 'wash';

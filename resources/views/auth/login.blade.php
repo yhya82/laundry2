@@ -65,20 +65,12 @@
                      when it appears). E.g. "Invalid credentials." + "4 attempts left
                      before lockout.", or "Too many failed attempts." + "Try again in
                      10 minutes or ask an Admin." --}}
-                <div id="login-error" role="alert" data-login-error
-                    class="mt-2.5 flex items-start gap-2 rounded-lg border border-critical bg-critical-soft px-3 py-2.5 motion-safe:animate-error-in">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" class="w-[18px] h-[18px] flex-none text-critical mt-px" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-                    </svg>
-                    <div class="min-w-0">
-                        <p class="text-sm font-semibold text-critical">{{ $errors->first('login') }}</p>
-                        @if ($errors->has('login_hint'))
-                            <p class="text-xs text-ink-muted mt-0.5">{{ $errors->first('login_hint') }}</p>
-                        @endif
-                        @if (Route::has('password.request'))
-                            <a href="{{ route('password.request') }}" class="mt-1 inline-block text-xs font-semibold text-accent-ink hover:underline">Forgot your password?</a>
-                        @endif
-                    </div>
+                {{-- Plain text (no box), sliding in under the fields. --}}
+                <div id="login-error" role="alert" data-login-error class="mt-2 motion-safe:animate-error-in">
+                    <p class="text-sm font-semibold text-critical">{{ $errors->first('login') }}</p>
+                    @if ($errors->has('login_hint'))
+                        <p class="text-xs text-critical mt-0.5">{{ $errors->first('login_hint') }}</p>
+                    @endif
                 </div>
             @else
                 <x-input-error id="password-error" :messages="$errors->get('password')" class="mt-1.5 !text-xs" />

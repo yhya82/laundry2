@@ -27,7 +27,7 @@
     <div
         x-data="{
             init() {
-                window.Echo.channel('collections').listen('.collection.status-changed', (e) => {
+                window.Echo.private('collections').listen('.collection.status-changed', (e) => {
                     document.querySelectorAll('[data-collection-status=\'' + e.collectionId + '\']').forEach((el) => {
                         window.applyStatusPill(el, e.toStatus);
                     });

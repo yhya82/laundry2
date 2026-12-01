@@ -45,7 +45,9 @@
             pendingStages: @js(array_values(array_diff(array_keys(\App\Models\Order::STAGE_SEQUENCE), ['completed']))),
             queueStages: @js([...array_keys(\App\Models\Order::STAGE_SEQUENCE), 'collection']),
             init() {
-                window.Echo.channel('orders').listen('.order.status-changed', (e) => {
+                // Private channels: only join the ones this user may see (their
+                // tiles are null otherwise), so no refused subscriptions.
+                if (this.queueCounts !== null || this.pendingOrders !== null) window.Echo.private('orders').listen('.order.status-changed', (e) => {
                     if (this.queueCounts === null) return;
 
                     if (e.fromStatus && this.queueStages.includes(e.fromStatus)) {
@@ -63,7 +65,7 @@
                     }
                 });
 
-                window.Echo.channel('dashboard').listen('.payment.received', (e) => {
+                if (this.todayRevenue !== null) window.Echo.private('dashboard').listen('.payment.received', (e) => {
                     if (this.todayRevenue !== null && e.isToday) {
                         this.todayRevenue = parseFloat(this.todayRevenue) + parseFloat(e.amount);
                     }

@@ -20,6 +20,7 @@ use App\Support\PhoneNumber;
 use App\Services\CustomerBalanceService;
 use App\Services\SubscriptionCreationException;
 use App\Services\SubscriptionCreationService;
+use App\Services\SubscriptionRenewalService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -62,6 +63,12 @@ new class extends Component
      * so the Terminal just shows a notice with the choice.
      */
     public bool $settingUpSubscription = false;
+
+    /**
+     * Set while the slide-over is open in RENEW mode (openRenewal()): the
+     * subscription being renewed. Same panel as a new subscription.
+     */
+    public ?int $renewingSubscriptionId = null;
 
     /**
      * The slide-over's plan fields. Picking a package fills in its defaults
@@ -460,6 +467,7 @@ new class extends Component
     public function showsSubscriptionPanel(): bool
     {
         return $this->creatingSubscriptionCustomer
+            || $this->renewingSubscriptionId !== null
             || ($this->settingUpSubscription && $this->needsSubscriptionDecision && $this->subscriptionOrderState === 'none');
     }
 
@@ -908,6 +916,7 @@ public function selectCustomer(int $id): void
         $this->usingPendingCustomer = false;
         $this->creatingSubscriptionCustomer = false;
         $this->settingUpSubscription = false;
+        $this->renewingSubscriptionId = null;
         $this->newCustomerName = '';
         $this->newCustomerPhone = '';
         $this->newCustomerType = '';
@@ -1058,6 +1067,8 @@ public function selectCustomer(int $id): void
         $this->resetErrorBag();
         $this->resetPlan();
 
+        $this->renewingSubscriptionId = null;
+
         if ($this->creatingSubscriptionCustomer) {
             $this->creatingSubscriptionCustomer = false;
             $this->newCustomerType = '';
@@ -1116,23 +1127,18 @@ public function selectCustomer(int $id): void
             $this->newCustomerPhone = PhoneNumber::normalize($this->newCustomerPhone);
         }
 
+        [$planRules, $planMessages, $planAttributes] = $this->planValidation();
+
         $this->validate([
             ...($creatingCustomer ? $this->newCustomerDetailRules() : []),
-            'planPackageId' => ['required', Rule::exists('subscription_packages', 'id')->where('is_active', true)],
-            'planCollectionType' => ['required', 'in:scheduled,non_scheduled'],
-            'planCollectionsPerMonth' => ['required', 'integer', 'min:1', 'max:4'],
-            'planMaxClothesPerCycle' => ['required', 'integer', 'min:1', 'max:10000'],
+            ...$planRules,
         ], [
             ...$this->newCustomerDetailMessages(),
-            'planPackageId.required' => 'Choose a package.',
-            'planCollectionsPerMonth.max' => 'A subscription cannot have more than 4 collections per month.',
+            ...$planMessages,
         ], [
             'newCustomerName' => 'name',
             'newCustomerPhone' => 'phone',
-            'planPackageId' => 'package',
-            'planCollectionType' => 'collection type',
-            'planCollectionsPerMonth' => 'number of collections',
-            'planMaxClothesPerCycle' => 'max clothes per cycle',
+            ...$planAttributes,
         ]);
 
         $plan = [
@@ -1190,6 +1196,111 @@ public function selectCustomer(int $id): void
             $this->showsSubscriptionPanel,
             $this->selectedCustomerHasPausedSubscription,
         );
+    }
+
+    /**
+     * "Renew" from the choice modal: opens the SAME slide-over as a new
+     * subscription, pre-filled with the current plan (still editable).
+     * Only for a finished cycle, and never while the customer owes money.
+     */
+    public function openRenewal(): void
+    {
+        if (! auth()->user()->can('subscriptions.manage')
+            || ! $this->needsSubscriptionDecision
+            || $this->subscriptionOrderState !== 'exhausted'
+            || $this->blockedByBalance
+            || ! ($subscription = $this->activeSubscriptionForDecision)) {
+            return;
+        }
+
+        $this->resetErrorBag();
+        // Pre-select the current package only if it's still on offer.
+        $this->planPackageId = $this->subscriptionPackages->contains('id', $subscription->subscription_package_id)
+            ? (string) $subscription->subscription_package_id
+            : '';
+        $this->planCollectionType = $subscription->collection_type;
+        $this->planCollectionsPerMonth = (int) $subscription->collections_per_month;
+        $this->planMaxClothesPerCycle = (int) $subscription->max_clothes_per_cycle;
+        $this->renewingSubscriptionId = $subscription->id;
+    }
+
+    /**
+     * Renews in place (SubscriptionRenewalService -- the same rules as the
+     * subscription page's Renew), then goes straight into recording the new
+     * cycle's first visit.
+     */
+    public function renewSubscription(SubscriptionRenewalService $renewer): void
+    {
+        abort_unless(auth()->user()->can('subscriptions.manage'), 403);
+
+        $subscription = Subscription::where('customer_id', $this->customerId)->find($this->renewingSubscriptionId);
+
+        if (! $subscription) {
+            $this->renewingSubscriptionId = null;
+
+            return;
+        }
+
+        $this->validate(...$this->planValidation());
+
+        try {
+            $renewed = $renewer->renew($subscription, [
+                'subscription_package_id' => $this->planPackageId,
+                'collection_type' => $this->planCollectionType,
+                'collections_per_month' => $this->planCollectionsPerMonth,
+                'max_clothes_per_cycle' => $this->planMaxClothesPerCycle,
+            ]);
+        } catch (\DomainException $e) {
+            // SubscriptionRenewalException (debt, still-open visits, paused)
+            // or CollectionScheduler's own re-check -- nothing was saved.
+            $this->addError('plan', $e->getMessage());
+
+            return;
+        }
+
+        $this->renewingSubscriptionId = null;
+        $this->resetPlan();
+        $this->collectionId = $this->nextOpenCollection($renewed)?->id;
+
+        unset(
+            $this->selectedCustomer,
+            $this->isSubscriptionMode,
+            $this->collection,
+            $this->needsSubscriptionDecision,
+            $this->subscriptionOrderState,
+            $this->activeSubscriptionForDecision,
+            $this->showsSubscriptionPanel,
+            $this->outstandingItems,
+            $this->outstandingTotal,
+            $this->blockedByBalance,
+        );
+    }
+
+    /**
+     * The plan fields' rules, shared by create and renew.
+     *
+     * @return array{0: array<string, mixed>, 1: array<string, string>, 2: array<string, string>}
+     */
+    protected function planValidation(): array
+    {
+        return [
+            [
+                'planPackageId' => ['required', Rule::exists('subscription_packages', 'id')->where('is_active', true)],
+                'planCollectionType' => ['required', 'in:scheduled,non_scheduled'],
+                'planCollectionsPerMonth' => ['required', 'integer', 'min:1', 'max:4'],
+                'planMaxClothesPerCycle' => ['required', 'integer', 'min:1', 'max:10000'],
+            ],
+            [
+                'planPackageId.required' => 'Choose a package.',
+                'planCollectionsPerMonth.max' => 'A subscription cannot have more than 4 collections per month.',
+            ],
+            [
+                'planPackageId' => 'package',
+                'planCollectionType' => 'collection type',
+                'planCollectionsPerMonth' => 'number of collections',
+                'planMaxClothesPerCycle' => 'max clothes per cycle',
+            ],
+        ];
     }
 
     protected function resetPlan(): void
@@ -2179,13 +2290,13 @@ if (! $collection || $collection->status !== 'scheduled') {
             >
                 <div class="flex items-center justify-between px-5 py-4 border-b border-line flex-none">
                     <h3 id="subscription-panel-title" class="font-semibold text-ink">
-                        {{ $creatingSubscriptionCustomer ? 'New Subscription Customer' : 'Set Up Subscription' }}
+                        {{ $renewingSubscriptionId ? 'Renew Subscription' : ($creatingSubscriptionCustomer ? 'New Subscription Customer' : 'Set Up Subscription') }}
                     </h3>
                     <button type="button" wire:click="closeSubscriptionPanel" class="text-ink-faint hover:text-ink transition-colors" aria-label="Close">✕</button>
                 </div>
 
                 {{-- Scrolling body + footer pinned at the bottom, so Create/Cancel are always in reach. --}}
-                <form wire:submit="createSubscription" class="flex-1 min-h-0 flex flex-col">
+                <form wire:submit="{{ $renewingSubscriptionId ? 'renewSubscription' : 'createSubscription' }}" class="flex-1 min-h-0 flex flex-col">
                     <div class="flex-1 overflow-y-auto p-5 sm:p-6 space-y-7">
                         <section class="space-y-3">
                             <div class="font-mono text-xs uppercase tracking-wide text-ink-faint">Customer</div>
@@ -2211,7 +2322,20 @@ if (! $collection || $collection->status !== 'scheduled') {
                                 <div class="rounded-xl bg-surface-2 px-3 py-2.5">
                                     <div class="text-sm font-medium text-ink">{{ $this->selectedCustomer?->full_name }}</div>
                                     <div class="font-mono text-xs text-ink-faint">{{ $this->selectedCustomer?->phone }}</div>
-                                    <div class="text-xs text-ink-muted mt-1">Subscription customer with no active subscription yet.</div>
+                                    @if ($renewingSubscriptionId && ($current = $this->activeSubscriptionForDecision))
+                                        @php $lastCycle = $current->cycles()->latest('id')->first(); @endphp
+                                        {{-- What they're renewing from. --}}
+                                        <div class="mt-2 pt-2 border-t border-line text-xs" data-current-plan>
+                                            <span class="text-ink-faint">Current plan:</span>
+                                            <span class="font-semibold text-ink">{{ $current->subscriptionPackage?->name ?? '—' }}</span>
+                                            <span class="text-ink-muted">· {{ $current->collections_per_month }} {{ Str::plural('visit', $current->collections_per_month) }} · {{ $current->max_clothes_per_cycle }} clothes max</span>
+                                            @if ($lastCycle?->ends_on)
+                                                <span class="text-ink-muted">· last cycle finished {{ $lastCycle->ends_on->format('j M') }}</span>
+                                            @endif
+                                        </div>
+                                    @else
+                                        <div class="text-xs text-ink-muted mt-1">Subscription customer with no active subscription yet.</div>
+                                    @endif
                                 </div>
                             @endif
                         </section>
@@ -2221,6 +2345,20 @@ if (! $collection || $collection->status !== 'scheduled') {
 
                             {{-- Real radios (visually hidden, still keyboard-focusable) styled as cards;
                                  wire:model.live so picking one applies its defaults (updatedPlanPackageId()). --}}
+                            {{-- Each package keeps one colour (picked by its id), so the same
+                                 package always looks the same. Classes are written out in full
+                                 so Tailwind generates them. --}}
+                            @php
+                                $packageTones = [
+                                    ['band' => 'from-sky-500/20', 'chip' => 'bg-sky-500/10 text-sky-600', 'price' => 'text-sky-600', 'pick' => 'has-[:checked]:border-sky-500 has-[:checked]:ring-sky-500 has-[:checked]:bg-sky-500/5', 'dot' => 'group-has-[:checked]:border-sky-500 group-has-[:checked]:bg-sky-500'],
+                                    ['band' => 'from-violet-500/20', 'chip' => 'bg-violet-500/10 text-violet-600', 'price' => 'text-violet-600', 'pick' => 'has-[:checked]:border-violet-500 has-[:checked]:ring-violet-500 has-[:checked]:bg-violet-500/5', 'dot' => 'group-has-[:checked]:border-violet-500 group-has-[:checked]:bg-violet-500'],
+                                    ['band' => 'from-emerald-500/20', 'chip' => 'bg-emerald-500/10 text-emerald-600', 'price' => 'text-emerald-600', 'pick' => 'has-[:checked]:border-emerald-500 has-[:checked]:ring-emerald-500 has-[:checked]:bg-emerald-500/5', 'dot' => 'group-has-[:checked]:border-emerald-500 group-has-[:checked]:bg-emerald-500'],
+                                    ['band' => 'from-amber-500/20', 'chip' => 'bg-amber-500/10 text-amber-600', 'price' => 'text-amber-600', 'pick' => 'has-[:checked]:border-amber-500 has-[:checked]:ring-amber-500 has-[:checked]:bg-amber-500/5', 'dot' => 'group-has-[:checked]:border-amber-500 group-has-[:checked]:bg-amber-500'],
+                                    ['band' => 'from-rose-500/20', 'chip' => 'bg-rose-500/10 text-rose-600', 'price' => 'text-rose-600', 'pick' => 'has-[:checked]:border-rose-500 has-[:checked]:ring-rose-500 has-[:checked]:bg-rose-500/5', 'dot' => 'group-has-[:checked]:border-rose-500 group-has-[:checked]:bg-rose-500'],
+                                    ['band' => 'from-teal-500/20', 'chip' => 'bg-teal-500/10 text-teal-600', 'price' => 'text-teal-600', 'pick' => 'has-[:checked]:border-teal-500 has-[:checked]:ring-teal-500 has-[:checked]:bg-teal-500/5', 'dot' => 'group-has-[:checked]:border-teal-500 group-has-[:checked]:bg-teal-500'],
+                                ];
+                                $currentPackageId = $renewingSubscriptionId ? $this->activeSubscriptionForDecision?->subscription_package_id : null;
+                            @endphp
                             @if ($this->subscriptionPackages->isEmpty())
                                 <p class="rounded-xl border border-line bg-surface-2 p-3 text-sm text-ink-muted">No active subscription packages. Add one under Catalog → Packages first.</p>
                             @elseif ($this->subscriptionPackages->count() > 3)
@@ -2233,8 +2371,9 @@ if (! $collection || $collection->status !== 'scheduled') {
                                 </select>
 
                                 @if ($chosen = $this->subscriptionPackages->firstWhere('id', (int) $planPackageId))
-                                    <div class="rounded-xl border border-accent bg-accent-soft p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                                        <div><div class="text-ink-faint">Price</div><div class="font-mono tabular-nums text-accent-ink font-semibold">GMD {{ number_format($chosen->monthly_price, 2) }}</div></div>
+                                    @php $tone = $packageTones[$chosen->id % count($packageTones)]; @endphp
+                                    <div class="rounded-xl border border-line p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs {{ $tone['chip'] }}" data-package-summary>
+                                        <div><div class="text-ink-faint">Price</div><div class="font-mono tabular-nums font-semibold {{ $tone['price'] }}">GMD {{ number_format($chosen->monthly_price, 2) }}</div></div>
                                         <div><div class="text-ink-faint">Per visit</div><div class="text-ink">{{ $chosen->clothes_allowance }} items</div></div>
                                         <div><div class="text-ink-faint">Visits</div><div class="text-ink">{{ $chosen->collections_per_month }}</div></div>
                                         <div><div class="text-ink-faint">Clothes max</div><div class="text-ink">{{ $chosen->max_clothes_per_cycle }}</div></div>
@@ -2243,40 +2382,57 @@ if (! $collection || $collection->status !== 'scheduled') {
                             @else
                                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-labelledby="sp_package_label">
                                     @foreach ($this->subscriptionPackages as $package)
-                                        <label wire:key="sp-package-{{ $package->id }}" class="group relative flex flex-col rounded-2xl border border-line bg-surface p-4 shadow-sm cursor-pointer transition duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-accent has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:shadow-md has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent has-[:focus-visible]:ring-offset-2">
+                                        @php $tone = $packageTones[$package->id % count($packageTones)]; @endphp
+                                        <label wire:key="sp-package-{{ $package->id }}" data-package-card
+                                            class="group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm cursor-pointer ring-0 transition duration-150 hover:-translate-y-0.5 hover:shadow-md has-[:checked]:ring-2 has-[:checked]:-translate-y-0.5 has-[:checked]:shadow-md {{ $tone['pick'] }}">
                                             <input type="radio" wire:model.live="planPackageId" value="{{ $package->id }}" class="sr-only">
 
-                                            {{-- Name + selection badge --}}
-                                            <div class="flex items-start justify-between gap-2">
-                                                <span class="text-sm font-semibold text-ink leading-snug">{{ $package->name }}</span>
-                                                <span class="flex-none w-5 h-5 rounded-full border-2 border-line-strong flex items-center justify-center transition-colors group-has-[:checked]:border-accent group-has-[:checked]:bg-accent" aria-hidden="true">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-white opacity-0 transition-opacity group-has-[:checked]:opacity-100" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                                                    </svg>
-                                                </span>
-                                            </div>
+                                            {{-- Soft colour band --}}
+                                            <div class="h-2 bg-gradient-to-r {{ $tone['band'] }} to-transparent"></div>
 
-                                            {{-- Price --}}
-                                            <div class="mt-3 flex items-baseline gap-1">
-                                                <span class="font-mono text-xs text-ink-faint">GMD</span>
-                                                <span class="text-2xl font-bold tabular-nums text-ink transition-colors group-has-[:checked]:text-accent-ink">{{ number_format($package->monthly_price, 2) }}</span>
-                                            </div>
-                                            <span class="text-xs text-ink-faint">per cycle</span>
-
-                                            {{-- What's included --}}
-                                            <ul class="mt-3 pt-3 border-t border-line space-y-1.5 text-xs text-ink-muted">
-                                                @foreach ([
-                                                    $package->clothes_allowance.' items per visit',
-                                                    $package->max_clothes_per_cycle.' clothes max per cycle',
-                                                ] as $feature)
-                                                    <li class="flex items-center gap-2">
-                                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 flex-none text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                                            <div class="flex flex-col flex-1 p-4 pt-3">
+                                                {{-- Icon + name + selection badge --}}
+                                                <div class="flex items-start justify-between gap-2">
+                                                    <div class="flex items-center gap-2 min-w-0">
+                                                        <span class="w-8 h-8 rounded-lg flex items-center justify-center flex-none {{ $tone['chip'] }}">
+                                                            <x-nav-icon name="repeat" class="w-4 h-4" />
+                                                        </span>
+                                                        <span class="text-sm font-semibold text-ink leading-snug truncate">{{ $package->name }}</span>
+                                                    </div>
+                                                    <span class="flex-none w-5 h-5 rounded-full border-2 border-line-strong flex items-center justify-center transition-colors {{ $tone['dot'] }}" aria-hidden="true">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 text-white opacity-0 transition-opacity group-has-[:checked]:opacity-100" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                                                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                                                         </svg>
-                                                        {{ $feature }}
-                                                    </li>
-                                                @endforeach
-                                            </ul>
+                                                    </span>
+                                                </div>
+
+                                                @if ($currentPackageId === $package->id)
+                                                    <span class="mt-2 self-start inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-700" data-current-plan-tag>★ Current plan</span>
+                                                @endif
+
+                                                {{-- Price, in the package's colour --}}
+                                                <div class="mt-3 flex items-baseline gap-1">
+                                                    <span class="font-mono text-xs text-ink-faint">GMD</span>
+                                                    <span class="text-2xl font-bold tabular-nums {{ $tone['price'] }}">{{ number_format($package->monthly_price, 2) }}</span>
+                                                    <span class="text-xs text-ink-faint">/month</span>
+                                                </div>
+
+                                                {{-- What's included --}}
+                                                <ul class="mt-3 pt-3 border-t border-line space-y-1.5 text-xs text-ink-muted">
+                                                    @foreach ([
+                                                        ['repeat', $package->collections_per_month.' '.Str::plural('visit', $package->collections_per_month)],
+                                                        ['shirt', $package->clothes_allowance.' items per visit'],
+                                                        ['box', $package->max_clothes_per_cycle.' clothes max'],
+                                                    ] as [$icon, $feature])
+                                                        <li class="flex items-center gap-2">
+                                                            <span class="w-5 h-5 rounded-md flex items-center justify-center flex-none {{ $tone['chip'] }}">
+                                                                <x-nav-icon :name="$icon" class="w-3 h-3" />
+                                                            </span>
+                                                            {{ $feature }}
+                                                        </li>
+                                                    @endforeach
+                                                </ul>
+                                            </div>
                                         </label>
                                     @endforeach
                                 </div>
@@ -2342,11 +2498,11 @@ if (! $collection || $collection->status !== 'scheduled') {
                                 type="submit"
                                 @disabled($planPackageId === '')
                                 wire:loading.attr="disabled"
-                                wire:target="createSubscription"
+                                wire:target="createSubscription,renewSubscription"
                                 class="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-accent text-white text-sm font-semibold shadow-sm hover:opacity-90 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                <span wire:loading.remove wire:target="createSubscription">{{ $creatingSubscriptionCustomer ? 'Create & subscribe' : 'Create subscription' }}</span>
-                                <span wire:loading wire:target="createSubscription">Creating…</span>
+                                <span wire:loading.remove wire:target="createSubscription,renewSubscription">{{ $renewingSubscriptionId ? 'Renew subscription' : ($creatingSubscriptionCustomer ? 'Create & subscribe' : 'Create subscription') }}</span>
+                                <span wire:loading wire:target="createSubscription,renewSubscription">{{ $renewingSubscriptionId ? 'Renewing…' : 'Creating…' }}</span>
                             </button>
                         </div>
                     </div>

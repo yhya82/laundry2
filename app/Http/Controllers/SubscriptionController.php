@@ -12,6 +12,8 @@ use App\Models\SubscriptionPackage;
 use App\Services\CustomerBalanceService;
 use App\Services\SubscriptionCreationException;
 use App\Services\SubscriptionCreationService;
+use App\Services\SubscriptionRenewalException;
+use App\Services\SubscriptionRenewalService;
 use App\Support\CollectionScheduler;
 use Carbon\Carbon;
 use DomainException;
@@ -364,7 +366,7 @@ class SubscriptionController extends Controller
      * day the previous one started. The Renew modal lets staff change
      * package, collection type and counts.
      */
-    public function renew(Request $request, Subscription $subscription, CustomerBalanceService $balanceService): RedirectResponse
+    public function renew(Request $request, Subscription $subscription, SubscriptionRenewalService $renewer): RedirectResponse
     {
         $validated = $request->validate([
             'subscription_package_id' => ['required', 'exists:subscription_packages,id'],
@@ -376,66 +378,22 @@ class SubscriptionController extends Controller
             'collections_per_month.max' => 'A subscription cannot have more than 4 collections per month.',
         ]);
 
+        // Every renewal rule lives in SubscriptionRenewalService (shared with
+        // the Terminal's renew slide-over). Any start date sent with the form
+        // is ignored: a renewal always starts today.
         try {
-            $result = DB::transaction(function () use ($subscription, $validated, $balanceService) {
-                // Concurrent renewals of the same subscription serialize on
-                // this lock; the second one then finds the brand-new cycle
-                // not exhausted and is refused.
-                $locked = Subscription::query()
-                    ->whereKey($subscription->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
+            $renewer->renew($subscription, $validated);
+        } catch (SubscriptionRenewalException $exception) {
+            if ($exception->kind === SubscriptionRenewalException::OUTSTANDING_BALANCE) {
+                return redirect()
+                    ->route('customers.show', $exception->customerId)
+                    ->withErrors(['subscription' => $exception->getMessage()]);
+            }
 
-                if ($locked->status !== 'active') {
-                    throw new DomainException('Only an active subscription can be renewed.');
-                }
-
-                $currentCycle = $locked->cycles()->latest('id')->lockForUpdate()->first();
-
-                if ($currentCycle && ! $currentCycle->isExhausted()) {
-                    throw new DomainException('This subscription still has open collections in its current cycle.');
-                }
-
-                $customer = $locked->customer;
-
-                if (! $customer) {
-                    throw new DomainException('The customer for this subscription could not be found.');
-                }
-
-                if ($balanceService->hasOutstandingBalance($customer)) {
-                    return ['type' => 'balance', 'customer_id' => $customer->id];
-                }
-
-                $locked->update([
-                    'subscription_package_id' => $validated['subscription_package_id'],
-                    'collection_type' => $validated['collection_type'],
-                    'collections_per_month' => (int) $validated['collections_per_month'],
-                    'max_clothes_per_cycle' => (int) $validated['max_clothes_per_cycle'],
-                ]);
-
-                $locked->refresh();
-
-                // A renewal always starts today -- never a staff-picked
-                // date, so a cycle can't be dated ahead (or back). Any
-                // start_date sent with the form is ignored. renew() also
-                // re-checks status and exhaustion under the same lock, and
-                // sets end_date for a scheduled subscription.
-                CollectionScheduler::renew($locked, Carbon::today());
-
-                return ['type' => 'success'];
-            });
+            return back()->withInput()->withErrors(['subscription' => $exception->getMessage()]);
         } catch (DomainException $exception) {
-            return back()
-                ->withInput()
-                ->withErrors(['subscription' => $exception->getMessage()]);
-        }
-
-        if ($result['type'] === 'balance') {
-            return redirect()
-                ->route('customers.show', $result['customer_id'])
-                ->withErrors([
-                    'subscription' => 'This customer has an outstanding balance. Please settle it before renewing a subscription.',
-                ]);
+            // CollectionScheduler::renew()'s own re-check under the lock.
+            return back()->withInput()->withErrors(['subscription' => $exception->getMessage()]);
         }
 
         if ($redirectCustomerId = $request->integer('redirect_customer_id')) {

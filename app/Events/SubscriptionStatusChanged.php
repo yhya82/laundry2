@@ -3,8 +3,8 @@
 namespace App\Events;
 
 use App\Models\Subscription;
-use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -25,7 +25,7 @@ class SubscriptionStatusChanged implements ShouldBroadcastNow
 
     public function broadcastOn(): array
     {
-        return [new Channel('subscriptions')];
+        return [new PrivateChannel('subscriptions')];
     }
 
     public function broadcastAs(): string

@@ -48,6 +48,7 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
 
     Route::patch('/theme', [ThemeController::class, 'update'])->name('theme.update');
 
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.readAll');
 

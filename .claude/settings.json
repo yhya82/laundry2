@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -n 'queueCounts\\\\b.*=\\\\|$pendingOrders = \\\\|$queueCounts = ' app/Http/Controllers/DashboardController.php)",
+      "Bash(php -r '$f=\"routes/web.php\"; $s=file_get_contents\\($f\\); $from=\"    Route::post\\(\\\\x27/notifications/{notification}/read\\\\x27\"; $s=str_replace\\($from, \"    Route::get\\(\\\\x27/notifications\\\\x27, [NotificationController::class, \\\\x27index\\\\x27]\\)->name\\(\\\\x27notifications.index\\\\x27\\);\\\\n\".$from, $s, $c\\); if \\($c===1\\) file_put_contents\\($f,$s\\); echo \"$c\\\\n\";')"
+    ]
+  }
+}

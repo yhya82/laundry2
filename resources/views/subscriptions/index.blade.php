@@ -4,7 +4,7 @@
     <div
         x-data="{
             init() {
-                window.Echo.channel('subscriptions').listen('.subscription.status-changed', (e) => {
+                window.Echo.private('subscriptions').listen('.subscription.status-changed', (e) => {
                     document.querySelectorAll('[data-subscription-status=\'' + e.subscriptionId + '\']').forEach((el) => {
                         window.applyStatusPill(el, e.toStatus);
                     });

@@ -103,7 +103,7 @@ new class extends Component
 <div
     x-data="{
         init() {
-            window.Echo.channel('orders').listen('.order.status-changed', (e) => {
+            window.Echo.private('orders').listen('.order.status-changed', (e) => {
                 document.querySelectorAll('[data-order-status=\'' + e.orderId + '\']').forEach((el) => {
                     window.applyStatusPill(el, e.toStatus);
                 });

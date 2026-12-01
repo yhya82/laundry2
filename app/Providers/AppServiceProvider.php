@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Notification;
 use App\Support\RecordingNotPwnedVerifier;
 use App\Support\SecurityPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -9,6 +10,7 @@ use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -42,5 +44,23 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('password-email', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
         RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
         RateLimiter::for('password-confirm', fn (Request $request) => Limit::perMinute(5)->by($request->user()?->id ?: $request->ip()));
+
+        // The notification bell (layouts/app): UNREAD only, newest first, and
+        // the true unread count for the badge (not just among those loaded).
+        View::composer('layouts.app', function ($view) {
+            $userId = auth()->id();
+            $unread = $userId
+                ? Notification::where('user_id', $userId)->where('is_read', false)
+                : null;
+
+            $view->with([
+                'bellUnreadCount' => $unread ? (clone $unread)->count() : 0,
+                'bellItems' => $unread
+                    ? $unread->latest()->latest('id')->limit(20)->get(['id', 'title', 'body', 'created_at'])
+                        ->map(fn (Notification $n) => ['id' => $n->id, 'title' => $n->title, 'body' => $n->body, 'is_read' => false, 'time' => $n->created_at->diffForHumans()])
+                        ->values()
+                    : collect(),
+            ]);
+        });
     }
 }
