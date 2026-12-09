@@ -111,6 +111,7 @@ class TerminalOutstandingBalanceTest extends TestCase
             ->assertHasErrors(['settleAmount' => 'required'])
             ->set('settleAmount', 350)
             ->set('settleMethod', 'wave')
+            ->set('settleConfirmed', true)
             ->call('settleBalance')
             ->assertHasNoErrors();
 
@@ -146,7 +147,7 @@ class TerminalOutstandingBalanceTest extends TestCase
             ->assertSee('GMD 250.00 received so far.');
     }
 
-    public function test_paying_more_than_is_owed_is_refused_and_nothing_is_recorded(): void
+    public function test_paying_more_than_is_owed_by_other_is_refused_and_nothing_is_recorded(): void
     {
         $customer = Customer::factory()->create();
         $this->unpaidOrder($customer, 200);
@@ -155,11 +156,54 @@ class TerminalOutstandingBalanceTest extends TestCase
         Livewire::test('laundry-terminal')
             ->call('selectCustomer', $customer->id)
             ->call('openSettleBalance')
+            ->set('settleMethod', 'other')
+            ->set('settleMethodNote', 'Bank transfer')
             ->set('settleAmount', 500)
             ->call('settleBalance')
             ->assertHasErrors('settle');
 
         $this->assertSame($before, Payment::count());
+    }
+
+    public function test_cash_over_the_balance_records_only_what_is_owed_and_shows_the_change(): void
+    {
+        $customer = Customer::factory()->create();
+        $order = $this->unpaidOrder($customer, 200);
+
+        Livewire::test('laundry-terminal')
+            ->call('selectCustomer', $customer->id)
+            ->call('openSettleBalance')
+            ->set('settleAmount', 500)
+            ->assertSee('data-settle-change', false)
+            ->assertSee('GMD 300.00')
+            ->call('settleBalance')
+            ->assertHasNoErrors()
+            ->assertSet('settledChange', 300.0)
+            ->assertSee('Change given: GMD 300.00');
+
+        $this->assertSame(0.0, $order->fresh()->balanceDue());
+        $this->assertSame(200.0, (float) Payment::where('order_id', $order->id)->sum('amount'));
+    }
+
+    public function test_wave_pays_the_whole_balance_and_needs_the_confirm_tick(): void
+    {
+        $customer = Customer::factory()->create();
+        $order = $this->unpaidOrder($customer, 200);
+
+        $terminal = Livewire::test('laundry-terminal')
+            ->call('selectCustomer', $customer->id)
+            ->call('openSettleBalance')
+            ->set('settleMethod', 'wave')
+            ->assertSee('Check this to confirm payment')
+            ->call('settleBalance')
+            ->assertHasErrors(['settleConfirmed' => 'accepted']);
+
+        $this->assertSame(200.0, $order->fresh()->balanceDue());
+
+        $terminal->set('settleConfirmed', true)->call('settleBalance')->assertHasNoErrors();
+
+        $this->assertSame(0.0, $order->fresh()->balanceDue());
+        $this->assertSame('wave', Payment::where('order_id', $order->id)->value('method'));
     }
 
     public function test_walk_in_and_new_subscription_are_refused_while_owing(): void

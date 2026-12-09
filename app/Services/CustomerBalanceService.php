@@ -8,6 +8,7 @@ use App\Models\Subscription;
 use App\Models\SubscriptionCycle;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class CustomerBalanceService
 {
@@ -102,5 +103,41 @@ class CustomerBalanceService
     public function outstandingTotal(Customer $customer): float
     {
         return round($this->outstandingItems($customer)->sum('due'), 2);
+    }
+
+    /**
+     * Everyone who owes, in one query instead of one per customer: the same
+     * debts outstandingItems() counts (unpaid non-cancelled orders, unpaid
+     * subscription cycles, paid = non-refunded payments, cycles also less
+     * partial refunds), summed per customer. Biggest debt first.
+     * Used by the dashboard's Outstanding Balance card.
+     *
+     * @return Collection<int, float> customer_id => total owed
+     */
+    public function debtorTotals(): Collection
+    {
+        $orders = DB::table('orders')
+            ->where('orders.status', '!=', 'cancelled')
+            ->selectRaw('orders.customer_id, ROUND(orders.total_amount - COALESCE((
+                SELECT SUM(p.amount) FROM payments p WHERE p.order_id = orders.id AND p.status != ?
+            ), 0), 2) AS due', ['refunded']);
+
+        $cycles = DB::table('subscription_cycles')
+            ->join('subscriptions', 'subscriptions.id', '=', 'subscription_cycles.subscription_id')
+            ->selectRaw('subscriptions.customer_id, ROUND(subscription_cycles.monthly_price_snapshot - (COALESCE((
+                SELECT SUM(p.amount) FROM payments p WHERE p.subscription_cycle_id = subscription_cycles.id AND p.status != ?
+            ), 0) - COALESCE((
+                SELECT SUM(r.amount) FROM refunds r JOIN payments p ON p.id = r.payment_id
+                WHERE p.subscription_cycle_id = subscription_cycles.id AND p.status = ?
+            ), 0)), 2) AS due', ['refunded', 'partially_refunded']);
+
+        return DB::query()
+            ->fromSub($orders->unionAll($cycles), 'debts')
+            ->where('due', '>', 0)
+            ->selectRaw('customer_id, SUM(due) AS total')
+            ->groupBy('customer_id')
+            ->orderByDesc('total')
+            ->pluck('total', 'customer_id')
+            ->map(fn ($total) => round((float) $total, 2));
     }
 }

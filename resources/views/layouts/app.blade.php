@@ -59,7 +59,8 @@
         <div class="h-full flex flex-col">
 
             <!-- Top nav -->
-            <header class="h-16 flex-none bg-surface flex items-center px-4 gap-4">
+            {{-- One navy top bar on every page, matching the sidebar. --}}
+            <header class="h-16 flex-none bg-[#0b1e3f] text-white flex items-center px-4 gap-4" data-navy-bar>
                 <div class="flex items-center gap-4 lg:flex-none transition-all duration-300 h-16 -ml-4 pl-4 bg-[#0b1e3f] text-white" :class="collapsed ? 'lg:w-16' : 'lg:w-64'">
                     <button class="lg:hidden text-white/75 hover:text-white" @click="sidebarOpen = !sidebarOpen" aria-label="Toggle navigation">
                         <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -67,7 +68,7 @@
                         </svg>
                     </button>
 
-                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2 font-bold text-white">
+                    <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center gap-2 font-bold text-white">
                         @if ($logoUrl = \App\Support\MediaUrl::temporary(\App\Models\Setting::get('branding.logo_path')))
                             <img src="{{ $logoUrl }}" alt="" class="w-7 h-7 rounded object-cover flex-none">
                         @else
@@ -79,20 +80,20 @@
                     </a>
                 </div>
 
-                <div class="flex-1 h-16 border-b border-line flex items-center gap-4">
+                <div class="flex-1 h-16 border-b border-white/10 flex items-center gap-4">
                     @isset($header)
                         <div class="hidden sm:flex items-center gap-3">
                             <button
                                 type="button"
                                 @click="collapsed = !collapsed"
                                 :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
-                                class="hidden lg:flex items-center justify-center w-8 h-8 flex-none rounded-lg text-ink-faint hover:bg-surface-2 hover:text-ink"
+                                class="hidden lg:flex items-center justify-center w-8 h-8 flex-none rounded-lg text-white/70 hover:bg-white/10 hover:text-white"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 transition-transform" :class="collapsed && 'rotate-180'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7M19 19l-7-7 7-7" />
                                 </svg>
                             </button>
-                            <h1 class="text-base font-semibold text-ink">{{ $header }}</h1>
+                            <h1 class="text-base font-semibold text-white">{{ $header }}</h1>
                             @isset($headerActions)
                                 {{ $headerActions }}
                             @endisset
@@ -139,11 +140,11 @@
                         }"
                         @click.outside="open = false"
                     >
-                        <button type="button" @click="open = !open" class="relative w-9 h-9 rounded-full bg-surface-2 flex items-center justify-center text-ink-muted hover:text-ink" aria-label="Notifications">
+                        <button type="button" @click="open = !open" class="relative w-9 h-9 rounded-full bg-white/10 text-white/80 hover:text-white hover:bg-white/20 flex items-center justify-center" aria-label="Notifications">
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                             </svg>
-                            <span x-show="unread > 0" x-cloak x-text="badge" class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-0.5 rounded-full bg-critical text-white text-[10px] font-mono font-bold flex items-center justify-center border-2 border-surface"></span>
+                            <span x-show="unread > 0" x-cloak x-text="badge" class="absolute -top-1 -right-1 min-w-[1rem] h-4 px-0.5 rounded-full bg-critical text-white text-[10px] font-mono font-bold flex items-center justify-center border-2 border-[#0b1e3f]"></span>
                         </button>
 
                         <div x-show="open" x-cloak x-transition class="absolute right-0 mt-2 w-80 bg-surface border border-line rounded-xl shadow-lg z-30 max-h-96 overflow-y-auto">
@@ -170,14 +171,14 @@
                                     <p class="text-xs text-ink-faint mt-1" x-text="item.time"></p>
                                 </button>
                             </template>
-                            <a href="{{ route('notifications.index') }}" class="block px-4 py-2.5 text-center text-xs font-semibold text-accent-ink hover:bg-surface-2 border-t border-line sticky bottom-0 bg-surface">View all notifications</a>
+                            <a href="{{ route('notifications.index') }}" wire:navigate class="block px-4 py-2.5 text-center text-xs font-semibold text-accent-ink hover:bg-surface-2 border-t border-line sticky bottom-0 bg-surface">View all notifications</a>
                         </div>
                     </div>
 
                     <form method="POST" action="{{ route('theme.update') }}">
                         @csrf
                         @method('PATCH')
-                        <button type="submit" class="w-9 h-9 rounded-full bg-surface-2 flex items-center justify-center text-ink-muted hover:text-ink" aria-label="Toggle theme">
+                        <button type="submit" class="w-9 h-9 rounded-full bg-white/10 text-white/80 hover:text-white hover:bg-white/20 flex items-center justify-center" aria-label="Toggle theme">
                             @if (auth()->user()?->theme_preference === 'dark')
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.4 6.4l-.7-.7M6.3 6.3l-.7-.7m12.8 0l-.7.7M6.3 17.7l-.7.7M16 12a4 4 0 11-8 0 4 4 0 018 0z" /></svg>
                             @else
@@ -188,14 +189,14 @@
 
                     <x-dropdown align="right" width="48">
                         <x-slot name="trigger">
-                            <button class="flex items-center gap-2 text-sm text-ink-muted hover:text-ink">
-                                <span class="w-8 h-8 rounded-full bg-accent-soft text-accent-ink flex items-center justify-center text-xs font-bold">
+                            <button class="flex items-center gap-2 text-sm text-white/80 hover:text-white">
+                                <span class="w-8 h-8 rounded-full bg-white text-[#0b1e3f] flex items-center justify-center text-xs font-bold">
                                     {{ Str::substr(auth()->user()->name ?? '?', 0, 1) }}
                                 </span>
                             </button>
                         </x-slot>
                         <x-slot name="content">
-                            <x-dropdown-link :href="route('profile.edit')">{{ __('Profile') }}</x-dropdown-link>
+                            <x-dropdown-link :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</x-dropdown-link>
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf
                                 <x-dropdown-link :href="route('logout')" onclick="event.preventDefault(); this.closest('form').submit();">
@@ -239,7 +240,7 @@
                                         <div x-show="!effectiveCollapsed && open" class="pl-8 flex flex-col gap-1 mt-1">
                                             @foreach ($item['children'] as $child)
                                                 @if (auth()->user()?->can($child['permission']))
-                                                    <a href="{{ route($child['route']) }}" class="px-3 py-1.5 rounded-lg text-sm {{ request()->routeIs($child['route']) ? 'bg-white text-[#0b1e3f] font-semibold' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">
+                                                    <a href="{{ route($child['route']) }}" wire:navigate class="px-3 py-1.5 rounded-lg text-sm {{ request()->routeIs($child['route']) ? 'bg-white text-[#0b1e3f] font-semibold' : 'text-white/75 hover:bg-white/10 hover:text-white' }}">
                                                         {{ $child['label'] }}
                                                     </a>
                                                 @endif
@@ -250,7 +251,7 @@
                                             <div class="px-3 py-1 text-xs font-mono uppercase tracking-wide text-ink-faint">{{ $item['label'] }}</div>
                                             @foreach ($item['children'] as $child)
                                                 @if (auth()->user()?->can($child['permission']))
-                                                    <a href="{{ route($child['route']) }}" class="block px-3 py-1.5 text-sm {{ request()->routeIs($child['route']) ? 'bg-accent-soft text-accent-ink font-semibold' : 'text-ink-muted hover:bg-surface-2' }}">
+                                                    <a href="{{ route($child['route']) }}" wire:navigate class="block px-3 py-1.5 text-sm {{ request()->routeIs($child['route']) ? 'bg-accent-soft text-accent-ink font-semibold' : 'text-ink-muted hover:bg-surface-2' }}">
                                                         {{ $child['label'] }}
                                                     </a>
                                                 @endif
@@ -260,6 +261,7 @@
                                 @else
                                     <a
                                         href="{{ route($item['route']) }}"
+                                        wire:navigate
                                         title="{{ $item['label'] }}"
                                         class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs($item['route']) ? 'bg-white text-[#0b1e3f] font-semibold' : 'text-white/75 hover:bg-white/10 hover:text-white' }}"
                                         :class="effectiveCollapsed && 'justify-center px-0'"
@@ -277,6 +279,7 @@
                             @foreach ($adminItems as $item)
                                 <a
                                     href="{{ route($item['route']) }}"
+                                    wire:navigate
                                     title="{{ $item['label'] }}"
                                     class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs($item['route']) ? 'bg-white text-[#0b1e3f] font-semibold' : 'text-white/75 hover:bg-white/10 hover:text-white' }}"
                                     :class="effectiveCollapsed && 'justify-center px-0'"

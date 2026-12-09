@@ -30,6 +30,8 @@ class CustomerController extends Controller
                     PhoneNumber::whereMatches($q, 'phone', (string) $request->get('q'));
                 });
             })
+            // The dashboard's Walk-in / Subscription tiles link here filtered.
+            ->when(in_array($request->get('type'), ['walk_in', 'subscription'], true), fn ($query) => $query->where('customer_type', $request->get('type')))
             ->orderBy($sort, $direction)
             ->paginate(15)
             ->withQueryString();

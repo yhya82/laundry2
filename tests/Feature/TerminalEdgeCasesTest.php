@@ -236,6 +236,7 @@ class TerminalEdgeCasesTest extends TestCase
             ->set('paymentTiming', 'pay_now')
             ->set('customAmount', 60)
             ->set('paymentMethod', 'wave')
+            ->set('paymentConfirmed', true)
             ->call('submitOrder')
             ->assertHasNoErrors();
 

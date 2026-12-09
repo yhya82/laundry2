@@ -13,18 +13,6 @@ parameters:
 			path: app/Console/Commands/MigratePhoneNumbersTo9Digit.php
 
 		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$bucket\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/DashboardController.php
-
-		-
-			message: '#^Access to an undefined property App\\Models\\Payment\:\:\$total\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Controllers/DashboardController.php
-
-		-
 			message: '#^Property App\\Models\\Order\:\:\$status \(''cancelled''\|''completed''\|''drying''\|''ironing''\|''packaging''\|''received''\|''sorting''\|''washing''\) does not accept ''collection''\.$#'
 			identifier: assign.propertyType
 			count: 1

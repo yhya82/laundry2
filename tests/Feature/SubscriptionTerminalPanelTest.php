@@ -59,13 +59,61 @@ class SubscriptionTerminalPanelTest extends TestCase
             ->set('newCustomerType', 'subscription');
     }
 
+    public function test_a_new_subscription_customer_stays_in_one_modal_and_can_switch_back_to_walk_in(): void
+    {
+        $this->openPanelForNewCustomer()
+            ->assertSet('showNewCustomerForm', false)
+            ->assertSeeHtml('data-new-customer-modal')
+            ->assertSeeHtml('data-customer-type-switch')
+            ->assertSeeHtml('id="sp_name"')
+            ->set('planPackageId', (string) $this->package->id)
+            ->call('switchNewCustomerToWalkIn')
+            ->assertHasNoErrors()
+            ->assertSet('creatingSubscriptionCustomer', false)
+            ->assertSet('usingPendingCustomer', true)
+            ->assertSet('planPackageId', '')
+            ->assertDontSeeHtml('data-new-customer-modal');
+
+        $this->assertDatabaseMissing('subscriptions', []);
+    }
+
+    public function test_switching_to_walk_in_with_a_bad_phone_keeps_the_modal_open(): void
+    {
+        $this->openPanelForNewCustomer()
+            ->set('newCustomerPhone', '12')
+            ->call('switchNewCustomerToWalkIn')
+            ->assertHasErrors('newCustomerPhone')
+            ->assertSet('creatingSubscriptionCustomer', true)
+            ->assertSet('usingPendingCustomer', false);
+    }
+
+    public function test_renewing_an_existing_customer_still_uses_the_slide_over(): void
+    {
+        $customer = Customer::factory()->create(['customer_type' => 'subscription']);
+
+        Livewire::test('laundry-terminal', ['customerId' => $customer->id])
+            ->call('openSubscriptionSetup')
+            ->assertSee('Set Up Subscription')
+            ->assertDontSeeHtml('data-new-customer-modal');
+    }
+
     public function test_a_new_customer_and_subscription_are_created_together_and_the_first_visit_opens(): void
     {
         $component = $this->openPanelForNewCustomer()
             ->assertSee('New Subscription Customer')
-            ->assertSeeInOrder(['Customer', 'Choose a package', $this->package->name, 'Details', 'Start date'])
+            ->assertSeeInOrder(['Customer', 'Choose a package', $this->package->name, 'Visits & limits', 'How visits are booked'])
             ->assertSeeHtml('wire:model.live="planPackageId" value="'.$this->package->id.'"')
             ->set('planPackageId', (string) $this->package->id)
+            // Step 4 (Review) only appears once a package is picked; it shows the start date.
+            ->assertSee('Today, '.now()->format('l j F Y'))
+            ->call('stepPlanVisits', 1)
+            ->assertSet('planCollectionsPerMonth', 4)
+            ->call('stepPlanVisits', 1)
+            ->assertSet('planCollectionsPerMonth', 4, 'Never more than 4 visits.')
+            ->call('stepPlanVisits', -1)
+            ->set('planMaxClothesPerCycle', 75)
+            ->call('resetPlanMaxClothes')
+            ->assertSet('planMaxClothesPerCycle', 60)
             ->set('planCollectionType', 'non_scheduled')
             ->call('createSubscription')
             ->assertHasNoErrors();

@@ -18,6 +18,14 @@
                 placeholder="Search by name or phone…"
                 class="w-full bg-surface border-line-strong text-ink placeholder:text-ink-faint focus:border-accent focus:ring-accent rounded-lg shadow-sm text-sm"
             >
+            @if (in_array(request('type'), ['walk_in', 'subscription'], true))
+                {{-- Keeps the dashboard's type filter while searching. --}}
+                <input type="hidden" name="type" value="{{ request('type') }}">
+                <p class="mt-2 text-xs text-ink-muted" data-type-filter>
+                    Showing {{ request('type') === 'subscription' ? 'subscription' : 'walk-in' }} customers only ·
+                    <a href="{{ request()->fullUrlWithoutQuery(['type', 'page']) }}" class="font-semibold text-accent-ink hover:underline">Show all</a>
+                </p>
+            @endif
         </form>
 
         <div class="flex items-center gap-2 flex-none">

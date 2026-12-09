@@ -72,13 +72,33 @@ class DashboardController extends Controller
 
         $subscriptionCustomers = $user->can('customers.view') ? Customer::where('customer_type', 'subscription')->count() : null;
 
-        $revenueTrendPeriod = in_array($request->get('period'), ['all', 'day', 'month', 'year'], true)
-            ? $request->get('period')
-            : 'month';
-
-        $revenueTrendSeries = $user->can('payments.view')
-            ? $this->revenueTrendSeries($revenueTrendPeriod)
+        $newCustomersThisMonth = $user->can('customers.view')
+            ? Customer::whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])->count()
             : null;
+
+        // Subscription customers who have a running (active) plan right now.
+        $subscribersOnActivePlan = $user->can('customers.view')
+            ? Customer::where('customer_type', 'subscription')
+                ->whereHas('subscriptions', fn ($q) => $q->where('status', 'active'))
+                ->count()
+            : null;
+
+        // The Revenue tile and the chart share one filter (Day first):
+        // Day = last 7 days, Month = Jan-Dec of this year, Year = one point
+        // per year. The tile shows each series' LAST point (today / this
+        // month / this year), which the chart highlights. The old "all"
+        // filter is covered by Year.
+        $revenueTrendPeriod = match ($request->get('period')) {
+            'month' => 'month',
+            'year', 'all' => 'year',
+            default => 'day',
+        };
+
+        $revenueSeriesByPeriod = $user->can('payments.view')
+            ? collect(['day', 'month', 'year'])->mapWithKeys(fn ($period) => [$period => $this->revenueTrendSeries($period)])
+            : null;
+
+        $revenueTrendSeries = $revenueSeriesByPeriod?->get($revenueTrendPeriod);
 
         return view('dashboard', compact(
             'queueCounts',
@@ -92,68 +112,72 @@ class DashboardController extends Controller
             'totalCustomers',
             'walkInCustomers',
             'subscriptionCustomers',
+            'newCustomersThisMonth',
+            'subscribersOnActivePlan',
             'revenueTrendSeries',
             'revenueTrendPeriod',
+            'revenueSeriesByPeriod',
         ));
     }
 
     /**
-     * Bucketed to match how much detail is actually useful at each zoom
-     * level: a single day's worth of hours, a month's worth of days, or a
-     * year (or all of history) worth of months. "All" doesn't pad empty
-     * months since its span is open-ended -- it only plots months that
-     * actually have revenue.
+     * Each bucket's revenue split in two: money for orders (payments.order_id
+     * set) and subscription fees (the rest) -- the chart's two lines.
+     */
+    private const SPLIT_SQL = 'SUM(CASE WHEN payments.order_id IS NOT NULL THEN '.Payment::NET_AMOUNT.' ELSE 0 END) as orders_total, '
+        .'SUM(CASE WHEN payments.order_id IS NULL THEN '.Payment::NET_AMOUNT.' ELSE 0 END) as subscriptions_total';
+
+    /**
+     * Day = the last 7 days (Mon, Tue…, ending today), Month = Jan-Dec of
+     * this year, Year = every year from the first payment to this one.
+     * The last point is always "now" (today / this month / this year).
+     * Each point carries the total plus its split into orders and
+     * subscription fees.
+     *
+     * @return Collection<int, array{label: string, total: float, orders: float, subscriptions: float}>
      */
     private function revenueTrendSeries(string $period): Collection
     {
         // Net of refunds (see Payment::scopeNetOfRefunds).
         $paid = Payment::netOfRefunds();
 
+        $buckets = fn ($query, string $bucketSql) => $query
+            ->selectRaw($bucketSql.' as bucket, SUM('.Payment::NET_AMOUNT.') as total, '.self::SPLIT_SQL)
+            ->groupBy('bucket')
+            ->orderBy('bucket')
+            ->get()
+            ->keyBy(fn ($row) => (string) $row->bucket);
+
+        $point = fn (string $label, $row) => [
+            'label' => $label,
+            'total' => (float) ($row->total ?? 0),
+            'orders' => (float) ($row->orders_total ?? 0),
+            'subscriptions' => (float) ($row->subscriptions_total ?? 0),
+        ];
+
         return match ($period) {
-            'day' => (function () use ($paid) {
-                $hourly = (clone $paid)->whereDate('created_at', now()->toDateString())
-                    ->selectRaw('HOUR(created_at) as bucket, SUM('.Payment::NET_AMOUNT.') as total')
-                    ->groupBy('bucket')
-                    ->pluck('total', 'bucket');
+            'month' => (function () use ($paid, $buckets, $point) {
+                $monthly = $buckets((clone $paid)->whereBetween('created_at', [now()->startOfYear(), now()->endOfYear()]), 'MONTH(created_at)');
 
-                return collect(range(0, 23))->map(fn ($hour) => [
-                    'label' => sprintf('%02d:00', $hour),
-                    'total' => (float) ($hourly[$hour] ?? 0),
-                ]);
+                return collect(range(1, now()->month))->map(fn ($month) => $point(Carbon::create()->month($month)->format('M'), $monthly[(string) $month] ?? null));
             })(),
 
-            'year' => (function () use ($paid) {
-                $monthly = (clone $paid)->whereBetween('created_at', [now()->startOfYear(), now()->endOfYear()])
-                    ->selectRaw('MONTH(created_at) as bucket, SUM('.Payment::NET_AMOUNT.') as total')
-                    ->groupBy('bucket')
-                    ->pluck('total', 'bucket');
+            'year' => (function () use ($paid, $buckets, $point) {
+                $yearly = $buckets(clone $paid, 'YEAR(created_at)');
+                $first = min((int) ($yearly->keys()->first() ?? now()->year), now()->year);
 
-                return collect(range(1, 12))->map(fn ($month) => [
-                    'label' => Carbon::create()->month($month)->format('M'),
-                    'total' => (float) ($monthly[$month] ?? 0),
-                ]);
+                return collect(range($first, now()->year))->map(fn ($year) => $point((string) $year, $yearly[(string) $year] ?? null));
             })(),
 
-            'all' => (clone $paid)
-                ->selectRaw("DATE_FORMAT(created_at, '%Y-%m') as bucket, SUM(".Payment::NET_AMOUNT.') as total')
-                ->groupBy('bucket')
-                ->orderBy('bucket')
-                ->get()
-                ->map(fn ($row) => [
-                    'label' => Carbon::createFromFormat('Y-m', $row->bucket)->format('M Y'),
-                    'total' => (float) $row->total,
-                ]),
+            default => (function () use ($paid, $buckets, $point) {
+                $start = today()->subDays(6);
+                $daily = $buckets((clone $paid)->whereBetween('created_at', [$start, now()->endOfDay()]), 'DATE(created_at)');
 
-            default => (function () use ($paid) {
-                $daily = (clone $paid)->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
-                    ->selectRaw('DAY(created_at) as bucket, SUM('.Payment::NET_AMOUNT.') as total')
-                    ->groupBy('bucket')
-                    ->pluck('total', 'bucket');
+                return collect(range(0, 6))->map(function ($offset) use ($start, $daily, $point) {
+                    $day = $start->copy()->addDays($offset);
 
-                return collect(range(1, now()->daysInMonth))->map(fn ($day) => [
-                    'label' => (string) $day,
-                    'total' => (float) ($daily[$day] ?? 0),
-                ]);
+                    return $point($day->format('D'), $daily[$day->toDateString()] ?? null);
+                });
             })(),
         };
     }
