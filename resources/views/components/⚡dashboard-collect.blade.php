@@ -7,6 +7,7 @@ use App\Support\Money;
 use App\Support\PhoneNumber;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -15,10 +16,21 @@ use Livewire\Component;
  * search the customers who owe (5 at a time), pick one, take a payment.
  * Payments go through BalanceSettler -- the same oldest-first spreading and
  * rules as the Terminal's "Pay balance".
+ *
+ * With :for-customer set (the customer profile's "Pay all") there is no card
+ * and no list: the pop-up opens straight on that customer, and closing it
+ * after a payment reloads the profile so its balances are fresh.
  */
 new class extends Component
 {
     public const LIST_LIMIT = 5;
+
+    #[Locked]
+    public ?int $forCustomer = null;
+
+    /** No card either (the customers list's per-row Collect buttons). */
+    #[Locked]
+    public bool $bare = false;
 
     public bool $open = false;
 
@@ -131,7 +143,7 @@ new class extends Component
     }
 
     #[On('open-collect')] // the welcome card's "Collect a payment" button
-    public function openModal(): void
+    public function openModal(?int $customerId = null): void
     {
         if (! $this->canTakePayments) {
             return;
@@ -140,12 +152,27 @@ new class extends Component
         $this->backToList();
         $this->search = '';
         $this->open = true;
+
+        // Straight to one customer: the profile's own one, or the row whose
+        // Collect button was pressed on the customers list.
+        if ($this->forCustomer || $customerId) {
+            $this->pick($this->forCustomer ?? $customerId);
+        }
     }
 
     public function closeModal(): void
     {
+        $paid = $this->done !== null;
+
         $this->open = false;
         $this->backToList();
+
+        // Reload the page behind so its balances are fresh.
+        if ($paid && $this->forCustomer) {
+            $this->redirect(route('customers.show', $this->forCustomer));
+        } elseif ($paid && $this->bare) {
+            $this->redirect(url()->previous(route('customers.index')));
+        }
     }
 
     public function backToList(): void
@@ -242,7 +269,8 @@ new class extends Component
 @php
     $initials = fn (string $name) => Str::upper(collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn ($p) => Str::substr($p, 0, 1))->implode(''));
 @endphp
-<section aria-labelledby="ob-title" data-outstanding-card class="bg-surface border border-line border-t-4 border-t-critical rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3 h-full">
+<section @if ($forCustomer) data-profile-collect class="contents" @elseif ($bare) data-list-collect class="contents" @else aria-labelledby="ob-title" data-outstanding-card class="bg-surface border border-line border-t-4 border-t-critical rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3 h-full" @endif>
+    @unless ($forCustomer || $bare)
     <div class="flex items-center gap-2.5">
         <span class="w-9 h-9 rounded-xl bg-critical-soft text-critical flex items-center justify-center flex-none">
             <x-nav-icon name="wallet" class="w-4.5 h-4.5" />
@@ -266,12 +294,13 @@ new class extends Component
             <div class="text-sm text-ink-muted mt-0.5">All paid up.</div>
         </div>
     @endif
+    @endunless
 
     @if ($open)
         <div class="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm flex items-start justify-center p-4 pt-[10vh]" wire:click.self="closeModal" x-data x-on:keydown.escape.window="$wire.closeModal()">
             <div role="dialog" aria-modal="true" aria-labelledby="collect-title" data-collect-modal class="w-full max-w-lg bg-surface border border-line border-t-4 border-t-accent rounded-2xl shadow-xl overflow-hidden">
                 <div class="flex items-center gap-2.5 px-5 py-4 border-b border-line">
-                    @if ($customerId)
+                    @if ($customerId && ! $forCustomer)
                         <button type="button" wire:click="backToList" class="w-9 h-9 rounded-lg border border-line-strong text-ink-muted hover:text-ink hover:bg-surface-2 transition-colors" aria-label="Back to the list">←</button>
                     @endif
                     <h3 id="collect-title" class="flex-1 text-lg font-bold text-ink">
@@ -293,7 +322,9 @@ new class extends Component
                             · {{ $done['remaining'] > 0 ? 'GMD '.number_format($done['remaining'], 2).' still owed' : 'all paid up' }}
                         </p>
                         <div class="flex gap-2.5 mt-3">
-                            <button type="button" wire:click="backToList" class="h-11 px-4 rounded-lg border border-line-strong bg-surface text-sm font-bold text-ink hover:bg-surface-2 transition-colors">Collect another</button>
+                            @unless ($forCustomer)
+                                <button type="button" wire:click="backToList" class="h-11 px-4 rounded-lg border border-line-strong bg-surface text-sm font-bold text-ink hover:bg-surface-2 transition-colors">Collect another</button>
+                            @endunless
                             <button type="button" wire:click="closeModal" class="h-11 px-4 rounded-lg bg-accent text-white text-sm font-bold hover:opacity-90 transition-opacity">Done</button>
                         </div>
                     </div>

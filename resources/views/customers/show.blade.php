@@ -16,403 +16,413 @@
     @endif
 
 
-    <div class="bg-surface border border-line rounded-2xl p-7 mb-5 shadow-sm">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div class="flex items-start gap-4">
-                <div class="w-14 h-14 rounded-full bg-accent text-white flex items-center justify-center text-xl font-bold flex-none shadow-sm">
-                    {{ Str::substr($customer->full_name, 0, 1) }}
-                </div>
-                <div>
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <h2 class="text-lg font-bold text-ink">{{ $customer->full_name }}</h2>
-                        <span class="inline-flex items-center gap-1.5 font-mono text-xs font-semibold px-2.5 py-1 rounded-full {{ $customer->customer_type === 'subscription' ? 'bg-accent-soft text-accent-ink' : 'bg-pill-bg text-pill-ink' }}">
-                            {{ $customer->customer_type === 'subscription' ? 'Subscription' : 'Walk-in' }}
-                        </span>
-                    </div>
-                    <div class="text-sm text-ink-muted mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                        <span class="font-mono">{{ $customer->phone }}</span>
-                        @if ($customer->address)<span>{{ $customer->address }}</span>@endif
-                    </div>
-                    <div class="text-xs text-ink-faint mt-1">Customer since {{ $customer->created_at->format('M d, Y') }}</div>
-                </div>
+    @php
+        $cycleSubscriptions = $subscriptions->where('status', 'active')->filter(fn ($s) => $s->cycles->isNotEmpty());
+        $manageableSubscriptions = $subscriptions->whereIn('status', ['active', 'paused']);
+        // Same rule as the server: active, and never a visit collected in any cycle.
+        $editableManageableSubscription = $manageableSubscriptions->first(fn ($s) => $s->isEditable());
+        $canManageSubs = auth()->user()->can('subscriptions.manage');
+        $hasSubscriptionRow = $cycleSubscriptions->isNotEmpty() || ($canManageSubs && $manageableSubscriptions->isNotEmpty());
+        $card = 'bg-surface border border-line rounded-2xl p-5 sm:px-[22px] shadow-sm min-w-0';
+        $cardTitle = 'flex items-center justify-between gap-2 mb-3.5 text-sm font-extrabold text-ink';
+        $viewAll = 'inline-flex items-center gap-1 min-h-[2rem] text-[13px] font-bold text-accent-ink hover:underline whitespace-nowrap';
+        $actionRow = 'flex items-center gap-3 w-full min-h-[3.25rem] px-3 py-2 rounded-xl border text-sm font-semibold text-left transition-colors';
+        $tabCounts = [
+            'packages' => $subscriptions->count(),
+            'orders' => $orders->count(),
+            'payments' => $payments->count(),
+            'damage' => $damageRecords->count(),
+            'credit' => $creditTransactions->count(),
+        ];
+    @endphp
+
+    {{-- Header card: who they are, and whether they owe --}}
+    <section aria-label="Customer" data-profile-header class="bg-surface border border-line border-t-4 border-t-accent rounded-2xl p-5 sm:p-6 mb-5 shadow-sm flex flex-col gap-4">
+        <div class="flex flex-wrap items-center gap-4 sm:gap-5">
+            <div class="w-[60px] h-[60px] rounded-full bg-accent text-white flex items-center justify-center text-2xl font-extrabold flex-none">
+                {{ Str::substr($customer->full_name, 0, 1) }}
             </div>
-
-            <div class="flex flex-col items-start lg:items-end gap-3 flex-none">
-                @can('customers.manage')
-                    <button type="button" @click="$dispatch('open-panel', 'customer-edit')" class="inline-flex items-center gap-1.5 bg-accent text-white hover:opacity-90 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition-opacity">
-                        <x-nav-icon name="edit" class="w-3.5 h-3.5" />
-                        Edit
-                    </button>
-                @endcan
-
-                <div class="grid grid-cols-2 {{ $stats['balanceDue'] > 0 ? 'sm:grid-cols-5' : 'sm:grid-cols-4' }} gap-x-6 gap-y-4">
-                    <div class="flex items-start gap-2">
-                        <span class="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none mt-0.5"><x-nav-icon name="wallet" class="w-3.5 h-3.5" /></span>
-                        <div>
-                            <div class="text-xs font-mono uppercase tracking-wide text-ink-faint">Store Credit</div>
-                            <div class="text-lg font-bold text-ink tabular-nums">GMD {{ number_format($customer->store_credit_balance, 2) }}</div>
-                        </div>
-                    </div>
-                    <div class="flex items-start gap-2">
-                        <span class="w-7 h-7 rounded-lg bg-pill-bg text-pill-ink flex items-center justify-center flex-none mt-0.5"><x-nav-icon name="clipboard" class="w-3.5 h-3.5" /></span>
-                        <div>
-                            <div class="text-xs font-mono uppercase tracking-wide text-ink-faint">Total Orders</div>
-                            <div class="text-lg font-bold text-ink tabular-nums">{{ $stats['totalOrders'] }}</div>
-                        </div>
-                    </div>
-                    <div class="flex items-start gap-2">
-                        <span class="w-7 h-7 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none mt-0.5"><x-nav-icon name="analytics" class="w-3.5 h-3.5" /></span>
-                        <div>
-                            <div class="text-xs font-mono uppercase tracking-wide text-ink-faint">Lifetime Spend</div>
-                            <div class="text-lg font-bold text-ink tabular-nums">GMD {{ number_format($stats['lifetimeSpend'], 2) }}</div>
-                        </div>
-                    </div>
-                    <div class="flex items-start gap-2">
-                        <span class="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none mt-0.5"><x-nav-icon name="repeat" class="w-3.5 h-3.5" /></span>
-                        <div>
-                            <div class="text-xs font-mono uppercase tracking-wide text-ink-faint">Active Subs</div>
-                            <div class="text-lg font-bold text-ink tabular-nums">{{ $stats['activeSubscriptions'] }}</div>
-                        </div>
-                    </div>
-                    @if ($stats['balanceDue'] > 0)
-                        <div class="flex items-start gap-2">
-                            <span class="w-7 h-7 rounded-lg bg-critical-soft text-critical flex items-center justify-center flex-none mt-0.5"><x-nav-icon name="alert" class="w-3.5 h-3.5" /></span>
-                            <div>
-                                <div class="text-xs font-mono uppercase tracking-wide text-ink-faint">Balance Due</div>
-                                <div class="text-lg font-bold text-critical tabular-nums">GMD {{ number_format($stats['balanceDue'], 2) }}</div>
-                            </div>
-                        </div>
+            <div class="flex-1 min-w-[15rem]">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-2xl font-extrabold text-ink">{{ $customer->full_name }}</h2>
+                    <span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-full {{ $customer->customer_type === 'subscription' ? 'bg-accent-soft text-accent-ink' : 'bg-pill-bg text-pill-ink' }}">
+                        {{ $customer->customer_type === 'subscription' ? 'Subscription' : 'Walk-in' }}
+                    </span>
+                </div>
+                <div class="flex flex-wrap gap-2 mt-2 text-sm text-ink-muted">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-2 font-mono"><x-nav-icon name="phone" class="w-3.5 h-3.5" />{{ $customer->phone }}</span>
+                    @if ($customer->address)
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-2"><x-nav-icon name="map-pin" class="w-3.5 h-3.5" />{{ $customer->address }}</span>
                     @endif
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-full bg-surface-2">Customer since {{ $customer->created_at->format('M d, Y') }}</span>
                 </div>
             </div>
+            @can('customers.manage')
+                <button type="button" @click="$dispatch('open-panel', 'customer-edit')" class="inline-flex items-center gap-1.5 h-11 px-4 bg-accent text-white hover:opacity-90 text-sm font-bold rounded-lg shadow-sm transition-opacity">
+                    <x-nav-icon name="edit" class="w-4 h-4" />
+                    Edit
+                </button>
+            @endcan
         </div>
+
+        @if ($hasOutstandingBalance)
+            <div role="note" data-profile-owes class="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2.5 rounded-xl bg-critical-soft text-critical text-sm">
+                <x-nav-icon name="alert" class="w-4 h-4 flex-none" />
+                <strong>Owes GMD {{ number_format($stats['balanceDue'], 2) }}.</strong>
+                <span>
+                    Walk-in orders, renewals and new subscriptions stay locked until paid.
+                    @if ($owesOnWalkIn)
+                        An unpaid walk-in order locks Use Subscription too.
+                    @elseif ($subscriptionOrderState === 'open')
+                        Use Subscription still works.
+                    @endif
+                </span>
+            </div>
+        @endif
+    </section>
+
+    {{-- Stat tiles --}}
+    <div class="grid grid-cols-2 sm:grid-cols-3 {{ $stats['balanceDue'] > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4' }} gap-3 mb-5">
+        @php
+            $tiles = [];
+            if ($stats['balanceDue'] > 0) {
+                $tiles[] = ['Balance Due', 'GMD '.number_format($stats['balanceDue'], 2), 'alert', 'bg-critical-soft text-critical', true];
+            }
+            $tiles[] = ['Lifetime Spend', 'GMD '.number_format($stats['lifetimeSpend'], 2), 'analytics', 'bg-success-soft text-success', false];
+            $tiles[] = ['Total Orders', $stats['totalOrders'], 'clipboard', 'bg-pill-bg text-pill-ink', false];
+            $tiles[] = ['Active Subs', $stats['activeSubscriptions'], 'repeat', 'bg-accent-soft text-accent-ink', false];
+            $tiles[] = ['Store Credit', 'GMD '.number_format($customer->store_credit_balance, 2), 'wallet', 'bg-amber-100 text-amber-700', false];
+        @endphp
+        @foreach ($tiles as [$label, $value, $icon, $iconClass, $alert])
+            <div class="flex items-center gap-3 rounded-2xl border p-4 shadow-sm min-w-0 {{ $alert ? 'border-red-200 bg-red-50 dark:border-critical dark:bg-critical-soft' : 'border-line bg-surface' }}">
+                <span class="w-9 h-9 rounded-lg flex items-center justify-center flex-none {{ $alert ? 'bg-surface text-critical' : $iconClass }}"><x-nav-icon :name="$icon" class="w-4.5 h-4.5" /></span>
+                <div class="min-w-0">
+                    <div class="text-xs font-bold {{ $alert ? 'text-critical' : 'text-ink-muted' }}">{{ $label }}</div>
+                    <div class="text-xl font-extrabold tabular-nums truncate {{ $alert ? 'text-critical' : 'text-ink' }}">{{ $value }}</div>
+                </div>
+            </div>
+        @endforeach
     </div>
 
     <div x-data="{ tab: 'overview' }">
-        <div class="flex gap-1 bg-surface-2 rounded-full p-1 overflow-x-auto mb-5 w-fit max-w-full">
+        <div role="tablist" aria-label="Profile sections" class="flex gap-1 bg-surface-2 rounded-full p-1 overflow-x-auto mb-5 w-fit max-w-full">
             @foreach (['overview' => 'Overview', 'packages' => 'Packages', 'orders' => 'Orders', 'payments' => 'Payments', 'damage' => 'Damage', 'credit' => 'Credit History'] as $key => $label)
                 <button
                     type="button"
+                    role="tab"
                     @click="tab = '{{ $key }}'"
-                    class="px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors"
+                    :aria-selected="tab === '{{ $key }}'"
+                    class="min-h-[2.5rem] px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors"
                     :class="tab === '{{ $key }}' ? 'bg-accent text-white shadow-sm' : 'text-ink hover:text-accent-ink'"
                 >
                     {{ $label }}
+                    @if (($tabCounts[$key] ?? 0) > 0)
+                        <span class="ml-1 font-mono text-[11px] opacity-75">{{ $tabCounts[$key] }}</span>
+                    @endif
                 </button>
             @endforeach
         </div>
 
-        <div x-show="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-4 gap-5">
-            @php
-                $cycleSubscriptions = $subscriptions->where('status', 'active')->filter(fn ($s) => $s->cycles->isNotEmpty());
-            @endphp
-            <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                <div class="flex items-center gap-2 mb-3">
-                    <span class="w-7 h-7 rounded-lg bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="user" class="w-3.5 h-3.5" /></span>
-                    <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Customer Information</div>
-                </div>
-                <dl class="space-y-3 text-sm">
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="flex items-center gap-2 text-ink-muted">
-                            <span class="w-6 h-6 rounded-md bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="phone" class="w-3 h-3" /></span>
-                            Phone
-                        </dt>
-                        <dd class="font-mono text-ink">{{ $customer->phone }}</dd>
-                    </div>
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="flex items-center gap-2 text-ink-muted">
-                            <span class="w-6 h-6 rounded-md bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="mail" class="w-3 h-3" /></span>
-                            Email
-                        </dt>
-                        <dd class="text-ink">{{ $customer->email ?: '—' }}</dd>
-                    </div>
-                    <div class="flex items-center justify-between gap-3">
-                        <dt class="flex items-center gap-2 text-ink-muted">
-                            <span class="w-6 h-6 rounded-md bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="map-pin" class="w-3 h-3" /></span>
-                            Address
-                        </dt>
-                        <dd class="text-ink text-right">{{ $customer->address ?: '—' }}</dd>
-                    </div>
-                </dl>
-            </div>
+        <div x-show="tab === 'overview'" class="flex flex-col gap-5" data-profile-overview>
 
-            @if ($cycleSubscriptions->isNotEmpty())
-            <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                <div class="flex items-center gap-2 mb-3">
-                    <span class="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none"><x-nav-icon name="repeat" class="w-3.5 h-3.5" /></span>
-                    <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Current Cycle</div>
-                </div>
-                @foreach ($cycleSubscriptions as $subscription)
-                    @php
-                        $cycle = $subscription->cycles->first();
-                        $cycleCollections = $subscription->collections->where('subscription_cycle_id', $cycle->id);
-                        $completed = $cycleCollections->where('status', 'collected')->count();
-                        $total = $cycleCollections->count();
-                        $clothesUsed = $cycle->clothesCollected();
-                        $clothesOver = $clothesUsed > $cycle->max_clothes_snapshot;
-                        $clothesPct = min(100, round($clothesUsed / max(1, $cycle->max_clothes_snapshot) * 100));
-                        $collectionsPct = $total > 0 ? min(100, round($completed / $total * 100)) : 0;
-                    @endphp
-                    <div class="py-3 first:pt-0 border-t border-line first:border-0 last:pb-0">
-                        <div class="flex items-center justify-between mb-1">
-                            <a href="{{ route('subscriptions.show', $subscription) }}" class="text-sm font-medium text-ink hover:text-accent-ink">{{ $subscription->subscriptionPackage->name }}</a>
-                            @if ($cycle->isExhausted())
-                                <span class="font-mono text-xs font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">Renewal due</span>
+            {{-- Row: Customer & subscription -- four cards on a wide screen --}}
+            <x-dashboard-row
+                :title="$hasSubscriptionRow ? 'Customer & subscription' : 'Customer'"
+                :subtitle="$hasSubscriptionRow ? 'Contact, cycle, plan and quick actions' : 'Contact details and quick actions'"
+                icon="user"
+                tone="blue"
+            />
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5" data-profile-top-row>
+                    <div class="{{ $card }}">
+                        <div class="{{ $cardTitle }}">
+                            Customer information
+                        </div>
+                        <dl class="divide-y divide-line text-sm">
+                            <div class="flex items-center justify-between gap-3 py-2.5">
+                                <dt class="flex items-center gap-2 text-ink-muted"><x-nav-icon name="phone" class="w-3.5 h-3.5" /> Phone</dt>
+                                <dd class="font-mono text-ink">{{ $customer->phone }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 py-2.5">
+                                <dt class="flex items-center gap-2 text-ink-muted"><x-nav-icon name="mail" class="w-3.5 h-3.5" /> Email</dt>
+                                <dd class="text-ink truncate">{{ $customer->email ?: '—' }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 py-2.5">
+                                <dt class="flex items-center gap-2 text-ink-muted"><x-nav-icon name="map-pin" class="w-3.5 h-3.5" /> Address</dt>
+                                <dd class="text-ink text-right">{{ $customer->address ?: '—' }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+
+                @if ($cycleSubscriptions->isNotEmpty())
+                    <div class="{{ $card }}">
+                        <div class="{{ $cardTitle }}">
+                            <span>Current cycle</span>
+                            @if ($cycleSubscriptions->count() === 1)
+                                <x-status-pill status="active" />
                             @endif
                         </div>
-
-                        <div class="text-xs text-ink-faint mb-2.5">{{ $subscription->collection_type === 'scheduled' ? 'Scheduled' : 'Non-scheduled' }}</div>
-
-                        @can('subscriptions.manage')
-                            @if ($cycle->isExhausted() && $hasOutstandingBalance)
-                                {{-- Already on this customer's page, where the balance is settled -- no link needed. --}}
-                                <x-renew-blocked-notice :customer="$customer" :link="false" class="mb-2.5" />
-                            @elseif ($cycle->isExhausted())
-                                <button type="button" @click="$dispatch('open-panel', 'renew-cycle-{{ $subscription->id }}')" class="w-full mb-2.5 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-accent text-white rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity">
-                                    <x-nav-icon name="repeat" class="w-3 h-3" />
-                                    Renew
-                                </button>
-                                <x-renew-cycle-modal :subscription="$subscription" :packages="$subscriptionPackages" />
-                            @endif
-                        @endcan
-
-                        <div class="space-y-2.5">
-                            <div>
-                                <div class="flex justify-between text-xs text-ink-muted mb-1">
-                                    <span>Collections</span>
-                                    <span class="font-mono tabular-nums">{{ $completed }} / {{ $total }}</span>
-                                </div>
-                                <div class="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
-                                    <div class="h-full bg-accent rounded-full transition-all" style="width: {{ $collectionsPct }}%"></div>
-                                </div>
-                            </div>
-                            <div>
-                                <div class="flex justify-between text-xs text-ink-muted mb-1">
-                                    <span>Clothes</span>
-                                    <span class="font-mono tabular-nums {{ $clothesOver ? 'text-critical font-semibold' : '' }}">
-                                        {{ $clothesUsed }} / {{ $cycle->max_clothes_snapshot }}
-                                        @if ($clothesOver) (+{{ $clothesUsed - $cycle->max_clothes_snapshot }} over) @endif
-                                    </span>
-                                </div>
-                                <div class="w-full h-1.5 bg-surface-2 rounded-full overflow-hidden">
-                                    <div class="h-full {{ $clothesOver ? 'bg-critical' : 'bg-accent' }} rounded-full transition-all" style="width: {{ $clothesPct }}%"></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-            @endif
-
-            @can('subscriptions.manage')
-                @php
-                    $manageableSubscriptions = $subscriptions->whereIn('status', ['active', 'paused']);
-                    // Same rule as the server: active, and never a visit collected in any cycle.
-                    $editableManageableSubscription = $manageableSubscriptions->first(fn ($s) => $s->isEditable());
-                @endphp
-                @if ($manageableSubscriptions->isNotEmpty())
-                    <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                        <div class="flex items-center justify-between mb-3">
-                            <div class="flex items-center gap-2">
-                                <span class="w-7 h-7 rounded-lg bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="gear" class="w-3.5 h-3.5" /></span>
-                                <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Manage Subscription</div>
-                            </div>
-                            @can('subscriptions.manage')
-                                @if ($editableManageableSubscription)
-                                    <button type="button" @click="$dispatch('open-panel', 'edit-subscription-{{ $editableManageableSubscription->id }}')" class="inline-flex items-center gap-1.5 bg-accent text-white hover:opacity-90 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition-opacity">
-                                        <x-nav-icon name="edit" class="w-3.5 h-3.5" />
-                                        Edit
-                                    </button>
-                                @endif
-                            @endcan
-                        </div>
-                        @foreach ($manageableSubscriptions as $subscription)
-                            <div class="py-2.5 border-b border-line last:border-0">
-                                <div class="flex items-center justify-between mb-2">
-                                    <div>
-                                        <div class="text-ink text-sm">{{ $subscription->subscriptionPackage->name }}</div>
-                                        <x-status-pill :status="$subscription->status" />
-                                    </div>
-                                    <a href="{{ route('subscriptions.show', $subscription) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-accent-ink bg-accent-soft hover:bg-accent-soft/70 px-2.5 py-1 rounded-lg transition-colors">View <span aria-hidden="true">&rarr;</span></a>
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    @if ($subscription->status === 'active')
-                                        <form method="POST" action="{{ route('subscriptions.pause', $subscription) }}" class="flex-1">
-                                            @csrf
-                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-pill-bg text-pill-ink rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity">
-                                                <x-nav-icon name="pause" class="w-3 h-3" />
-                                                Pause
-                                            </button>
-                                        </form>
-                                    @elseif ($subscription->status === 'paused')
-                                        <form method="POST" action="{{ route('subscriptions.resume', $subscription) }}" class="flex-1">
-                                            @csrf
-                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-success-soft text-success rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity">
-                                                <x-nav-icon name="play" class="w-3 h-3" />
-                                                Resume
-                                            </button>
-                                        </form>
+                        @foreach ($cycleSubscriptions as $subscription)
+                            @php
+                                $cycle = $subscription->cycles->first();
+                                $cycleCollections = $subscription->collections->where('subscription_cycle_id', $cycle->id);
+                                $completed = $cycleCollections->where('status', 'collected')->count();
+                                $total = $cycleCollections->count();
+                                $clothesUsed = $cycle->clothesCollected();
+                                $clothesOver = $clothesUsed > $cycle->max_clothes_snapshot;
+                                $clothesLeft = $cycle->max_clothes_snapshot - $clothesUsed;
+                                $clothesPct = min(100, round($clothesUsed / max(1, $cycle->max_clothes_snapshot) * 100));
+                                $collectionsPct = $total > 0 ? min(100, round($completed / $total * 100)) : 0;
+                            @endphp
+                            <div class="py-3 first:pt-0 border-t border-line first:border-0 last:pb-0">
+                                <div class="flex items-center justify-between gap-2">
+                                    <a href="{{ route('subscriptions.show', $subscription) }}" class="text-[17px] font-extrabold text-ink hover:text-accent-ink">{{ $subscription->subscriptionPackage->name }}</a>
+                                    @if ($cycle->isExhausted())
+                                        <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">Renewal due</span>
                                     @endif
-                                    @php $cancelBalanceDue = $subscription->cycles->first()?->balanceDue() ?? 0; @endphp
-                                    <form method="POST" action="{{ route('subscriptions.cancel', $subscription) }}" class="flex-1" onsubmit="return confirm('{{ $cancelBalanceDue > 0 ? 'This subscription still has GMD '.number_format($cancelBalanceDue, 2).' outstanding. Cancel anyway? This cannot be undone.' : 'Cancel this subscription? This cannot be undone.' }}')">
-                                        @csrf
-                                        <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-critical text-white rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity">
-                                            <x-nav-icon name="x" class="w-3 h-3" />
-                                            Cancel
+                                </div>
+                                <div class="text-sm text-ink-muted mb-3">{{ $subscription->collection_type === 'scheduled' ? 'Scheduled' : 'Non-scheduled' }}</div>
+
+                                @can('subscriptions.manage')
+                                    @if ($cycle->isExhausted() && $hasOutstandingBalance)
+                                        {{-- Already on this customer's page, where the balance is settled -- no link needed. --}}
+                                        <x-renew-blocked-notice :customer="$customer" :link="false" class="mb-3" />
+                                    @elseif ($cycle->isExhausted())
+                                        <button type="button" @click="$dispatch('open-panel', 'renew-cycle-{{ $subscription->id }}')" class="w-full mb-3 inline-flex items-center justify-center gap-1.5 h-10 px-3 bg-accent text-white rounded-lg text-sm font-bold hover:opacity-90 transition-opacity">
+                                            <x-nav-icon name="repeat" class="w-3.5 h-3.5" />
+                                            Renew
                                         </button>
-                                    </form>
+                                        <x-renew-cycle-modal :subscription="$subscription" :packages="$subscriptionPackages" />
+                                    @endif
+                                @endcan
+
+                                <div class="space-y-3">
+                                    <div>
+                                        <div class="flex justify-between text-sm text-ink-muted mb-1.5">
+                                            <span>Collections</span>
+                                            <span class="font-mono tabular-nums text-ink">{{ $completed }} / {{ $total }}</span>
+                                        </div>
+                                        <div class="w-full h-2 bg-surface-2 rounded-full overflow-hidden">
+                                            <div class="h-full bg-accent rounded-full transition-all" style="width: {{ $collectionsPct }}%"></div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-sm text-ink-muted mb-1.5">
+                                            <span>Clothes</span>
+                                            <span class="font-mono tabular-nums {{ $clothesOver ? 'text-critical font-semibold' : 'text-ink' }}">
+                                                {{ $clothesUsed }} / {{ $cycle->max_clothes_snapshot }}
+                                                @if ($clothesOver) (+{{ $clothesUsed - $cycle->max_clothes_snapshot }} over) @endif
+                                            </span>
+                                        </div>
+                                        <div class="w-full h-2 bg-surface-2 rounded-full overflow-hidden">
+                                            <div class="h-full {{ $clothesOver ? 'bg-critical' : ($clothesPct >= 90 ? 'bg-amber-500' : 'bg-accent') }} rounded-full transition-all" style="width: {{ $clothesPct }}%"></div>
+                                        </div>
+                                        @if (! $clothesOver && $clothesPct >= 90)
+                                            <p class="text-xs text-amber-700 mt-1.5">{{ $clothesLeft }} {{ Str::plural('item', $clothesLeft) }} left this cycle</p>
+                                        @endif
+                                    </div>
                                 </div>
                             </div>
                         @endforeach
                     </div>
                 @endif
-            @endcan
 
-            <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                <div class="flex items-center gap-2 mb-3">
-                    <span class="w-7 h-7 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none"><x-nav-icon name="zap" class="w-3.5 h-3.5" /></span>
-                    <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Quick Actions</div>
-                </div>
-                
-                <div class="flex flex-col gap-1.5">
-
-                        {{-- New Subscription: not while the customer owes anything
-                             (SubscriptionCreationService refuses it too). The
-                             "Settle Outstanding Balance" action below covers that case. --}}
-                        @can('subscriptions.manage')
-                       @if ($customer->customer_type === 'subscription' && ! $hasOutstandingBalance)
-                    <button
-                         type="button"
-                         @click="$dispatch('open-panel', 'new-subscription')"
-                          class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-ink hover:bg-accent-soft/50 hover:text-accent-ink transition-colors text-left w-full"
-                    >
-                      <span class="w-8 h-8 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none">
-                     <x-nav-icon name="plus" class="w-4 h-4" />
-                      </span>
-                      <span class="flex-1">New Subscription</span>
-                      <span class="text-ink-faint">&rarr;</span>
-                   </button>
-                   @endif
-                   @endcan
-
-                     {{-- Order actions: preserve existing balance restrictions --}}
-                     @can('terminal.use')
-                     @if ($hasOutstandingBalance)
-                       <a href="{{ route('customers.show', ['customer' => $customer->id]) }}"
-                          class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-critical hover:bg-critical/5 transition-colors">
-                       <span class="w-8 h-8 rounded-lg bg-critical/10 text-critical flex items-center justify-center flex-none">
-                         <x-nav-icon name="clipboard" class="w-4 h-4" />
-                       </span>
-                       <span class="flex-1">Settle Outstanding Balance</span>
-                       <span class="text-ink-faint">&rarr;</span>
-                       </a>
-
-                       {{-- Owing only subscription fees: they can still record a visit on the
-                            running subscription. An unpaid walk-in order blocks that too. --}}
-                       @if (! $owesOnWalkIn && $subscriptionOrderState === 'open')
-                         <a href="{{ route('orders.create', ['customer' => $customer->id]) }}" data-use-subscription-while-owing
-                            class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-ink hover:bg-success-soft hover:text-success transition-colors">
-                           <span class="w-8 h-8 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none">
-                             <x-nav-icon name="repeat" class="w-4 h-4" />
-                           </span>
-                           <span class="flex-1">
-                             <span class="block">Use Subscription</span>
-                             <span class="block text-xs text-ink-faint font-normal">Walk-in orders and renewals stay locked until paid</span>
-                           </span>
-                           <span class="text-ink-faint">&rarr;</span>
-                         </a>
-                       @endif
-
-                       @elseif ($subscriptionOrderState === 'open' || $subscriptionOrderState === 'exhausted')
-                           <button type="button"
-                                @click="$dispatch('open-panel', 'new-order-choice')"
-                                  class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-ink hover:bg-accent-soft/50 hover:text-accent-ink transition-colors text-left w-full">
-                                <span class="w-8 h-8 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none">
-                                <x-nav-icon name="clipboard" class="w-4 h-4" />
-                                </span>
-                               <span class="flex-1">Create Order</span>
-                                <span class="text-ink-faint">&rarr;</span>
-                             </button>
-
-                         <x-subscription-order-choice-modal
-                            :customer="$customer"
-                            :cycle-state="$subscriptionOrderState"
-                            :subscription="$subscriptions->where('status', 'active')->first()"
-                            :packages="$subscriptionPackages"
-                           />
-
-                        @else
-                        <a href="{{ route('orders.create', ['customer' => $customer->id]) }}"
-                         class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-ink hover:bg-accent-soft/50 hover:text-accent-ink transition-colors">
-                         <span class="w-8 h-8 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none">
-                         <x-nav-icon name="clipboard" class="w-4 h-4" />
-                        </span>
-                        <span class="flex-1">Create Order</span>
-                         <span class="text-ink-faint">&rarr;</span>
-                       </a>
-                     @endif
-                    @endcan
-
-            </div>
-            </div>
-
-            <div class="lg:col-span-2 bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="flex items-center gap-2">
-                        <span class="w-7 h-7 rounded-lg bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="clipboard" class="w-3.5 h-3.5" /></span>
-                        <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Recent Orders</div>
-                    </div>
-                    <button type="button" @click="tab = 'orders'" class="inline-flex items-center gap-1 text-xs font-semibold text-accent-ink bg-accent-soft hover:bg-accent-soft/70 px-2.5 py-1 rounded-lg transition-colors">View All <span aria-hidden="true">&rarr;</span></button>
-                </div>
-                @forelse ($recentOrders as $order)
-                    @php
-                        // A subscription/cycle order's own total_amount is
-                        // almost always 0 -- its flat fee lives on the cycle
-                        // instead (see Order::subscriptionCycle()), so
-                        // showing that total here would read as "free" when
-                        // it isn't. Show the cycle's real balance instead,
-                        // same "Paid in full" / due styling used on the
-                        // order detail page.
-                        $isCycleOrder = $order->order_source === 'subscription';
-                        $isWalkInOrder = $order->order_source === 'walk_in';
-                        $cycleBalance = $isCycleOrder ? $order->subscriptionCycle()?->balanceDue() : null;
-                    @endphp
-                    <div class="flex items-center justify-between py-2 border-b border-line last:border-0 text-sm">
-                        <a href="{{ route('orders.show', $order) }}" class="font-mono text-ink hover:text-accent-ink">{{ $order->order_number }}</a>
-                        <div class="flex items-center gap-1.5">
-                            <x-status-pill :status="$order->status" />
-                            @if ($isCycleOrder)
-                                <span class="inline-flex items-center font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">Subscription</span>
-                            @elseif ($isWalkInOrder)
-                                <span class="inline-flex items-center font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-pill-bg text-pill-ink">Walk-in</span>
+                @if ($canManageSubs && $manageableSubscriptions->isNotEmpty())
+                    <div class="{{ $card }}">
+                        <div class="flex items-center justify-between gap-2 mb-4">
+                            <div class="{{ $cardTitle }} !mb-0">
+                                Manage subscription
+                            </div>
+                            @if ($editableManageableSubscription)
+                                <button type="button" @click="$dispatch('open-panel', 'edit-subscription-{{ $editableManageableSubscription->id }}')" class="inline-flex items-center gap-1.5 bg-accent text-white hover:opacity-90 text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition-opacity">
+                                    <x-nav-icon name="edit" class="w-3.5 h-3.5" />
+                                    Edit
+                                </button>
                             @endif
                         </div>
-                        @if ($isCycleOrder)
-                            @if ($cycleBalance > 0)
-                                <span class="font-mono tabular-nums text-critical font-bold">GMD {{ number_format($cycleBalance, 2) }} due</span>
-                            @else
-                                <span class="font-mono tabular-nums text-success font-semibold">Paid in full</span>
-                            @endif
-                        @else
-                            <span class="font-mono tabular-nums text-ink">GMD {{ number_format($order->total_amount, 2) }}</span>
-                        @endif
+                        <div class="space-y-4">
+                            @foreach ($manageableSubscriptions as $subscription)
+                                @php $cancelBalanceDue = $subscription->cycles->first()?->balanceDue() ?? 0; @endphp
+                                <div>
+                                    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-surface-2">
+                                        <div class="min-w-0">
+                                            <div class="font-extrabold text-ink truncate">{{ $subscription->subscriptionPackage->name }}</div>
+                                            <x-status-pill :status="$subscription->status" />
+                                        </div>
+                                        <a href="{{ route('subscriptions.show', $subscription) }}" class="{{ $viewAll }}">View <span aria-hidden="true">&rarr;</span></a>
+                                    </div>
+                                    <div class="flex items-center gap-2 mt-3">
+                                        @if ($subscription->status === 'active')
+                                            <form method="POST" action="{{ route('subscriptions.pause', $subscription) }}" class="flex-1">
+                                                @csrf
+                                                <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 h-10 px-3 bg-pill-bg text-pill-ink rounded-lg text-sm font-bold hover:opacity-90 transition-opacity">
+                                                    <x-nav-icon name="pause" class="w-3.5 h-3.5" />
+                                                    Pause
+                                                </button>
+                                            </form>
+                                        @elseif ($subscription->status === 'paused')
+                                            <form method="POST" action="{{ route('subscriptions.resume', $subscription) }}" class="flex-1">
+                                                @csrf
+                                                <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 h-10 px-3 bg-success-soft text-success rounded-lg text-sm font-bold hover:opacity-90 transition-opacity">
+                                                    <x-nav-icon name="play" class="w-3.5 h-3.5" />
+                                                    Resume
+                                                </button>
+                                            </form>
+                                        @endif
+                                        <form method="POST" action="{{ route('subscriptions.cancel', $subscription) }}" class="flex-1" onsubmit="return confirm('{{ $cancelBalanceDue > 0 ? 'This subscription still has GMD '.number_format($cancelBalanceDue, 2).' outstanding. Cancel anyway? This cannot be undone.' : 'Cancel this subscription? This cannot be undone.' }}')">
+                                            @csrf
+                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 h-10 px-3 bg-critical text-white rounded-lg text-sm font-bold hover:opacity-90 transition-opacity">
+                                                <x-nav-icon name="x" class="w-3.5 h-3.5" />
+                                                Cancel
+                                            </button>
+                                        </form>
+                                    </div>
+                                    @if ($cancelBalanceDue > 0)
+                                        <p class="text-xs text-ink-muted mt-2">Cancelling warns that GMD {{ number_format($cancelBalanceDue, 2) }} is still owed on this cycle.</p>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
                     </div>
-                @empty
-                    <p class="text-ink-faint text-sm">No orders yet.</p>
-                @endforelse
+                @endif
+
+                @canany(['terminal.use', 'subscriptions.manage'])
+                    <div class="{{ $card }}">
+                        <div class="{{ $cardTitle }}">
+                            Quick actions
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            {{-- New Subscription: not while the customer owes anything
+                                 (SubscriptionCreationService refuses it too). The
+                                 "Settle Outstanding Balance" action below covers that case. --}}
+                            @can('subscriptions.manage')
+                                @if ($customer->customer_type === 'subscription' && ! $hasOutstandingBalance)
+                                    <button type="button" @click="$dispatch('open-panel', 'new-subscription')" class="{{ $actionRow }} border-line text-ink hover:bg-accent-soft hover:text-accent-ink">
+                                        <span class="w-9 h-9 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none"><x-nav-icon name="plus" class="w-4 h-4" /></span>
+                                        <span class="flex-1">New Subscription</span>
+                                        <span class="text-ink-faint" aria-hidden="true">&rarr;</span>
+                                    </button>
+                                @endif
+                            @endcan
+
+                            {{-- Order actions: preserve existing balance restrictions --}}
+                            @can('terminal.use')
+                                @if ($hasOutstandingBalance)
+                                    @can('payments.manage')
+                                        <button type="button" onclick="Livewire.dispatch('open-collect')" data-settle-balance class="{{ $actionRow }} border-red-200 bg-red-50 dark:border-critical dark:bg-critical-soft text-critical hover:opacity-90">
+                                            <span class="w-9 h-9 rounded-lg bg-critical text-white flex items-center justify-center flex-none"><x-nav-icon name="wallet" class="w-4 h-4" /></span>
+                                            <span class="flex-1">
+                                                <span class="block">Settle Outstanding Balance</span>
+                                                <span class="block text-xs font-normal">GMD {{ number_format($stats['balanceDue'], 2) }} owed</span>
+                                            </span>
+                                            <span aria-hidden="true">&rarr;</span>
+                                        </button>
+                                    @else
+                                        <a href="#row-money" class="{{ $actionRow }} border-red-200 bg-red-50 dark:border-critical dark:bg-critical-soft text-critical hover:opacity-90">
+                                            <span class="w-9 h-9 rounded-lg bg-critical text-white flex items-center justify-center flex-none"><x-nav-icon name="wallet" class="w-4 h-4" /></span>
+                                            <span class="flex-1">
+                                                <span class="block">Settle Outstanding Balance</span>
+                                                <span class="block text-xs font-normal">Ask a manager to take this payment.</span>
+                                            </span>
+                                        </a>
+                                    @endcan
+
+                                    {{-- Owing only subscription fees: they can still record a visit on the
+                                         running subscription. An unpaid walk-in order blocks that too. --}}
+                                    @if (! $owesOnWalkIn && $subscriptionOrderState === 'open')
+                                        <a href="{{ route('orders.create', ['customer' => $customer->id]) }}" data-use-subscription-while-owing class="{{ $actionRow }} border-line text-ink hover:bg-success-soft hover:text-success">
+                                            <span class="w-9 h-9 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none"><x-nav-icon name="repeat" class="w-4 h-4" /></span>
+                                            <span class="flex-1">
+                                                <span class="block">Use Subscription</span>
+                                                <span class="block text-xs text-ink-muted font-normal">Walk-in orders and renewals stay locked until paid</span>
+                                            </span>
+                                            <span class="text-ink-faint" aria-hidden="true">&rarr;</span>
+                                        </a>
+                                    @endif
+                                @elseif ($subscriptionOrderState === 'open' || $subscriptionOrderState === 'exhausted')
+                                    <button type="button" @click="$dispatch('open-panel', 'new-order-choice')" class="{{ $actionRow }} border-line text-ink hover:bg-accent-soft hover:text-accent-ink">
+                                        <span class="w-9 h-9 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none"><x-nav-icon name="clipboard" class="w-4 h-4" /></span>
+                                        <span class="flex-1">Create Order</span>
+                                        <span class="text-ink-faint" aria-hidden="true">&rarr;</span>
+                                    </button>
+
+                                    <x-subscription-order-choice-modal
+                                        :customer="$customer"
+                                        :cycle-state="$subscriptionOrderState"
+                                        :subscription="$subscriptions->where('status', 'active')->first()"
+                                        :packages="$subscriptionPackages"
+                                    />
+                                @else
+                                    <a href="{{ route('orders.create', ['customer' => $customer->id]) }}" class="{{ $actionRow }} border-line text-ink hover:bg-accent-soft hover:text-accent-ink">
+                                        <span class="w-9 h-9 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none"><x-nav-icon name="clipboard" class="w-4 h-4" /></span>
+                                        <span class="flex-1">Create Order</span>
+                                        <span class="text-ink-faint" aria-hidden="true">&rarr;</span>
+                                    </a>
+                                @endif
+                            @endcan
+                        </div>
+                    </div>
+                @endcanany
             </div>
 
-            <div class="lg:col-span-2 space-y-5">
-                <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <span class="w-7 h-7 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none"><x-nav-icon name="wallet" class="w-3.5 h-3.5" /></span>
-                            <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Payment Summary</div>
+            {{-- Row: Orders & payments --}}
+            <x-dashboard-row title="Orders & payments" subtitle="Latest orders and what they paid" icon="clipboard" tone="navy" />
+            <div class="flex flex-wrap gap-5">
+                <div class="{{ $card }} flex-[3_1_28rem]">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="{{ $cardTitle }} !mb-0">
+                            Recent orders
                         </div>
-                        <button type="button" @click="tab = 'payments'" class="inline-flex items-center gap-1 text-xs font-semibold text-accent-ink bg-accent-soft hover:bg-accent-soft/70 px-2.5 py-1 rounded-lg transition-colors">View All <span aria-hidden="true">&rarr;</span></button>
+                        <button type="button" @click="tab = 'orders'" class="{{ $viewAll }}">View all {{ $stats['totalOrders'] }} <span aria-hidden="true">&rarr;</span></button>
                     </div>
-                    <dl class="space-y-2 text-sm">
-                        <div class="flex justify-between">
+                    <div class="divide-y divide-line">
+                        @forelse ($recentOrders as $order)
+                            @php
+                                // A subscription/cycle order's own total_amount is
+                                // almost always 0 -- its flat fee lives on the cycle
+                                // instead (see Order::subscriptionCycle()), so
+                                // showing that total here would read as "free" when
+                                // it isn't. Show the cycle's real balance instead,
+                                // same "Paid in full" / due styling used on the
+                                // order detail page.
+                                $isCycleOrder = $order->order_source === 'subscription';
+                                $isWalkInOrder = $order->order_source === 'walk_in';
+                                $cycleBalance = $isCycleOrder ? $order->subscriptionCycle()?->balanceDue() : null;
+                            @endphp
+                            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 text-sm">
+                                <a href="{{ route('orders.show', $order) }}" class="font-mono font-bold text-ink hover:text-accent-ink basis-44">{{ $order->order_number }}</a>
+                                <div class="flex items-center gap-1.5 flex-1">
+                                    <x-status-pill :status="$order->status" />
+                                    @if ($isCycleOrder)
+                                        <span class="inline-flex items-center font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">Subscription</span>
+                                    @elseif ($isWalkInOrder)
+                                        <span class="inline-flex items-center font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full bg-pill-bg text-pill-ink">Walk-in</span>
+                                    @endif
+                                </div>
+                                @if ($isCycleOrder)
+                                    @if ($cycleBalance > 0)
+                                        <span class="font-mono tabular-nums text-critical font-bold">GMD {{ number_format($cycleBalance, 2) }} due</span>
+                                    @else
+                                        <span class="font-mono tabular-nums text-success font-semibold">Paid in full</span>
+                                    @endif
+                                @else
+                                    <span class="font-mono tabular-nums text-ink">GMD {{ number_format($order->total_amount, 2) }}</span>
+                                @endif
+                            </div>
+                        @empty
+                            <p class="text-ink-faint text-sm py-3">No orders yet.</p>
+                        @endforelse
+                    </div>
+                </div>
+
+                <div class="{{ $card }} flex-[2_1_18rem]">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="{{ $cardTitle }} !mb-0">
+                            Payment summary
+                        </div>
+                        <button type="button" @click="tab = 'payments'" class="{{ $viewAll }}">All payments <span aria-hidden="true">&rarr;</span></button>
+                    </div>
+                    <dl class="divide-y divide-line text-sm">
+                        <div class="flex justify-between gap-3 py-2.5">
                             <dt class="text-ink-muted">Lifetime Spend</dt>
                             <dd class="font-mono text-ink">GMD {{ number_format($stats['lifetimeSpend'], 2) }}</dd>
                         </div>
@@ -424,7 +434,7 @@
                                 $cycleDue = $cycle->balanceDue();
                                 $cyclePaid = $cycleDue <= 0;
                             @endphp
-                            <div class="flex justify-between">
+                            <div class="flex justify-between gap-3 py-2.5">
                                 <dt class="text-ink-muted">{{ $cycle->subscription->subscriptionPackage->name }} ({{ $cycle->starts_on->format('M Y') }})</dt>
                                 <dd class="font-mono font-semibold {{ $cyclePaid ? 'text-success' : 'text-critical' }}">
                                     {{ $cyclePaid ? 'Paid' : 'GMD '.number_format($cycleDue, 2).' due' }}
@@ -432,13 +442,13 @@
                             </div>
                         @endforeach
                         @if ($stats['balanceDue'] > 0)
-                            <div class="flex justify-between font-semibold">
+                            <div class="flex justify-between gap-3 py-2.5 font-semibold">
                                 <dt class="text-critical">Balance Due</dt>
                                 <dd class="font-mono text-critical">GMD {{ number_format($stats['balanceDue'], 2) }}</dd>
                             </div>
                         @endif
                         @if ($lastPayment)
-                            <div class="flex justify-between">
+                            <div class="flex justify-between gap-3 py-2.5">
                                 <dt class="text-ink-muted">Last Payment</dt>
                                 <dd class="text-right">
                                     <span class="font-mono text-ink">GMD {{ number_format($lastPayment->amount, 2) }}</span>
@@ -447,113 +457,128 @@
                             </div>
                         @endif
                         @if ($nextCollection)
-                            <div class="flex justify-between">
+                            <div class="flex justify-between gap-3 py-2.5">
                                 <dt class="text-ink-muted">Next Collection</dt>
-                                <dd class="font-mono text-accent-ink">{{ $nextCollection->scheduled_date?->format('Y-m-d') ?? 'Anytime' }}</dd>
+                                <dd class="font-mono font-bold text-accent-ink">{{ $nextCollection->scheduled_date?->format('D, M j') ?? 'Anytime' }}</dd>
                             </div>
                         @endif
                     </dl>
-                    @can('payments.manage')
-                        @if ($unpaidCycles->isNotEmpty() || $unpaidOrders->isNotEmpty())
-                            <div class="mt-4 pt-4 border-t border-line space-y-2">
-                                <div class="font-mono text-xs uppercase tracking-wide text-ink-faint">Open Balances</div>
+                </div>
+            </div>
+
+            {{-- Row: Balances & notes --}}
+            <x-dashboard-row title="Balances & notes" subtitle="What they still owe, and notes about them" icon="wallet" tone="critical" id="row-money" />
+            <div class="flex flex-wrap gap-5">
+                @can('payments.manage')
+                    @if ($unpaidCycles->isNotEmpty() || $unpaidOrders->isNotEmpty())
+                        <div class="{{ $card }} flex-[3_1_26rem] !border-red-200 dark:!border-critical" data-open-balances>
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <div class="{{ $cardTitle }} !mb-0">
+                                    Open balances
+                                </div>
+                                <span class="font-mono font-bold text-critical tabular-nums">GMD {{ number_format($stats['balanceDue'], 2) }}</span>
+                            </div>
+                            <div class="divide-y divide-line">
                                 @foreach ($unpaidCycles as $cycle)
-                                    <div class="flex items-center justify-between gap-2 text-sm">
+                                    <div class="flex items-center justify-between gap-3 py-3 text-sm">
                                         <div class="min-w-0">
                                             <span class="flex items-center gap-1.5">
-                                                <span class="text-ink truncate">{{ $cycle->subscription->subscriptionPackage->name }}</span>
+                                                <span class="font-bold text-ink truncate">{{ $cycle->subscription->subscriptionPackage->name }}</span>
                                                 @if ($cycle->subscription->status === 'cancelled')
                                                     <x-status-pill status="cancelled" />
                                                 @endif
                                             </span>
-                                            <span class="text-xs text-ink-faint">{{ $cycle->starts_on->format('M Y') }} subscription fee</span>
+                                            <span class="text-xs text-ink-muted">{{ $cycle->starts_on->format('M Y') }} subscription fee</span>
                                         </div>
-                                        <div class="flex items-center gap-2 flex-none">
-                                            <span class="font-mono tabular-nums text-critical">GMD {{ number_format($cycle->balanceDue(), 2) }}</span>
-                                            <button type="button" @click="$dispatch('open-panel', 'record-cycle-payment-{{ $cycle->id }}')" class="px-2.5 py-1 bg-critical-soft text-critical rounded-lg text-xs font-semibold hover:opacity-90">
-                                                Pay
-                                            </button>
+                                        <div class="flex items-center gap-2.5 flex-none">
+                                            <span class="font-mono font-bold tabular-nums text-critical">GMD {{ number_format($cycle->balanceDue(), 2) }}</span>
+                                            <button type="button" @click="$dispatch('open-panel', 'record-cycle-payment-{{ $cycle->id }}')" class="h-9 px-3.5 bg-critical-soft text-critical rounded-lg text-xs font-bold hover:opacity-90">Pay</button>
                                         </div>
                                     </div>
                                 @endforeach
                                 @foreach ($unpaidOrders as $order)
-                                    <div class="flex items-center justify-between gap-2 text-sm">
+                                    <div class="flex items-center justify-between gap-3 py-3 text-sm">
                                         <div class="min-w-0">
-                                            <a href="{{ route('orders.show', $order) }}" class="font-mono text-ink hover:text-accent-ink truncate block">{{ $order->order_number }}</a>
-                                            <span class="text-xs text-ink-faint">{{ $order->created_at->format('Y-m-d') }}</span>
+                                            <a href="{{ route('orders.show', $order) }}" class="font-mono font-bold text-ink hover:text-accent-ink truncate block">{{ $order->order_number }}</a>
+                                            <span class="text-xs text-ink-muted">{{ $order->order_source === 'walk_in' ? 'Walk-in' : 'Subscription' }} · {{ $order->created_at->format('M j, Y') }}</span>
                                         </div>
-                                        <div class="flex items-center gap-2 flex-none">
-                                            <span class="font-mono tabular-nums text-critical">GMD {{ number_format($order->balanceDue(), 2) }}</span>
-                                            <button type="button" @click="$dispatch('open-panel', 'record-payment-{{ $order->id }}')" class="px-2.5 py-1 bg-critical-soft text-critical rounded-lg text-xs font-semibold hover:opacity-90">
-                                                Pay
-                                            </button>
+                                        <div class="flex items-center gap-2.5 flex-none">
+                                            <span class="font-mono font-bold tabular-nums text-critical">GMD {{ number_format($order->balanceDue(), 2) }}</span>
+                                            <button type="button" @click="$dispatch('open-panel', 'record-payment-{{ $order->id }}')" class="h-9 px-3.5 bg-critical-soft text-critical rounded-lg text-xs font-bold hover:opacity-90">Pay</button>
                                         </div>
                                     </div>
                                 @endforeach
                             </div>
-                        @endif
-                    @endcan
-                </div>
-
-                @if ($customer->notes)
-                    <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                        <div class="flex items-center gap-2 mb-2">
-                            <span class="w-7 h-7 rounded-lg bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="log" class="w-3.5 h-3.5" /></span>
-                            <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Customer Notes</div>
+                            <div class="flex flex-wrap items-center gap-3 mt-2 pt-4 border-t border-line">
+                                <span class="flex-1 min-w-[12rem] text-sm text-ink-muted">Pay all settles the oldest first.</span>
+                                <button type="button" onclick="Livewire.dispatch('open-collect')" data-pay-all class="h-11 px-4 rounded-lg bg-critical text-white text-sm font-bold shadow-sm hover:opacity-90 transition-opacity">
+                                    Pay all GMD {{ number_format($stats['balanceDue'], 2) }}
+                                </button>
+                            </div>
                         </div>
-                        <p class="text-sm text-ink">{{ $customer->notes }}</p>
-                        <p class="text-xs text-ink-faint mt-2">Updated {{ $customer->updated_at->format('Y-m-d') }}</p>
+                    @endif
+                @endcan
+
+                <div class="{{ $card }} flex-[2_1_18rem] !bg-amber-50 !border-amber-200 dark:!bg-surface dark:!border-line" data-customer-notes>
+                    <div class="{{ $cardTitle }} !mb-2">
+                        Customer notes
                     </div>
-                @endif
+                    @if ($customer->notes)
+                        <p class="text-sm text-ink">{{ $customer->notes }}</p>
+                        <p class="text-xs text-ink-muted mt-2">Updated {{ $customer->updated_at->format('Y-m-d') }}</p>
+                    @else
+                        <p class="text-sm text-ink-muted">No notes yet.</p>
+                        @can('customers.manage')
+                            <button type="button" @click="$dispatch('open-panel', 'customer-edit')" class="mt-2 text-sm font-semibold text-accent-ink hover:underline">Add a note</button>
+                        @endcan
+                    @endif
+                </div>
             </div>
 
+            {{-- Row: Collections --}}
             @if ($upcomingCollections->isNotEmpty())
-                <div class="lg:col-span-4 bg-surface border border-line rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2">
-                            <span class="w-7 h-7 rounded-lg bg-pill-bg text-pill-ink flex items-center justify-center flex-none"><x-nav-icon name="truck" class="w-3.5 h-3.5" /></span>
-                            <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Collection Schedule</div>
+                <x-dashboard-row title="Collections" subtitle="Pickups in this cycle" icon="truck" tone="success" />
+                <div class="{{ $card }}">
+                    <div class="flex items-center justify-between gap-2 mb-4">
+                        <div class="{{ $cardTitle }} !mb-0">
+                            Collection schedule
                         </div>
-                        <a href="{{ route('collections.index', ['customer' => $customer->id]) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-accent-ink bg-accent-soft hover:bg-accent-soft/70 px-2.5 py-1 rounded-lg transition-colors">View All Collections <span aria-hidden="true">&rarr;</span></a>
+                        <a href="{{ route('collections.index', ['customer' => $customer->id]) }}" class="{{ $viewAll }}">All collections <span aria-hidden="true">&rarr;</span></a>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         @foreach ($upcomingCollections as $collection)
-                            <div class="bg-surface-2 rounded-xl p-3 text-sm">
-                                <div class="font-mono text-xs text-ink-faint uppercase">{{ $collection->scheduled_date?->format('D, M d') ?? 'Anytime' }}</div>
-                                <div class="text-ink mt-1">{{ $collection->subscription->subscriptionPackage->name }}</div>
+                            @php $isScheduled = $collection->status === 'scheduled'; @endphp
+                            <div class="rounded-xl p-3.5 text-sm border-2 {{ $isScheduled ? 'bg-surface border-accent-soft' : 'bg-surface-2 border-transparent' }}">
+                                <div class="font-mono text-xs text-ink-muted uppercase">{{ $collection->scheduled_date?->format('D') ?? 'Any day' }}</div>
+                                <div class="text-xl font-extrabold text-ink">{{ $collection->scheduled_date?->format('M j') ?? 'Anytime' }}</div>
+                                <div class="text-xs text-ink-muted mb-2 truncate">{{ $collection->subscription->subscriptionPackage->name }}</div>
                                 <x-status-pill :status="$collection->status" />
-                                @if ($collection->status === 'scheduled')
+                                @if ($isScheduled)
                                     @can('collections.manage')
-                                        <div class="flex items-center gap-1 mt-2 pt-2 border-t border-line">
+                                        <div class="flex items-center gap-1.5 mt-3 pt-3 border-t border-line">
                                             @if ($collection->subscription->status === 'active')
-                                                <a href="{{ route('collections.collect', $collection) }}" class="flex-1 inline-flex items-center justify-center gap-0.5 bg-success-soft text-success text-[11px] font-semibold px-1 py-1 rounded-lg">
+                                                <a href="{{ route('collections.collect', $collection) }}" class="flex-1 inline-flex items-center justify-center gap-1 h-9 bg-success-soft text-success text-xs font-bold px-1 rounded-lg">
                                                     <x-nav-icon name="truck" class="w-3 h-3" />
                                                     Collect
                                                 </a>
-                                                <button type="button" @click="$dispatch('open-panel', 'cancel-{{ $collection->id }}')" class="flex-1 inline-flex items-center justify-center gap-0.5 bg-critical-soft text-critical text-[11px] font-semibold px-1 py-1 rounded-lg">
+                                                <button type="button" @click="$dispatch('open-panel', 'cancel-{{ $collection->id }}')" class="flex-1 inline-flex items-center justify-center gap-1 h-9 bg-surface border border-line-strong text-ink-muted text-xs font-bold px-1 rounded-lg">
                                                     <x-nav-icon name="x" class="w-3 h-3" />
                                                     Skip
                                                 </button>
                                                 <form method="POST" action="{{ route('collections.cancel', $collection) }}" onsubmit="return confirm('Cancel this collection outright? No order will be created.')" class="flex-1">
                                                     @csrf
-                                                    <button type="submit" class="w-full inline-flex items-center justify-center gap-0.5 bg-surface-2 text-ink-faint text-[11px] font-semibold px-1 py-1 rounded-lg hover:bg-critical hover:text-white transition-colors">
+                                                    <button type="submit" class="w-full inline-flex items-center justify-center gap-1 h-9 bg-surface border border-red-200 dark:border-critical text-critical text-xs font-bold px-1 rounded-lg hover:bg-critical hover:text-white transition-colors">
                                                         <x-nav-icon name="trash" class="w-3 h-3" />
                                                         Cancel
                                                     </button>
                                                 </form>
                                             @else
-                                                <span title="Subscription is paused" class="flex-1 inline-flex items-center justify-center gap-0.5 bg-surface-2 text-ink-faint text-[11px] font-semibold px-1 py-1 rounded-lg cursor-not-allowed">
-                                                    <x-nav-icon name="truck" class="w-3 h-3" />
-                                                    Collect
-                                                </span>
-                                                <span title="Subscription is paused" class="flex-1 inline-flex items-center justify-center gap-0.5 bg-surface-2 text-ink-faint text-[11px] font-semibold px-1 py-1 rounded-lg cursor-not-allowed">
-                                                    <x-nav-icon name="x" class="w-3 h-3" />
-                                                    Skip
-                                                </span>
-                                                <span title="Subscription is paused" class="flex-1 inline-flex items-center justify-center gap-0.5 bg-surface-2 text-ink-faint text-[11px] font-semibold px-1 py-1 rounded-lg cursor-not-allowed">
-                                                    <x-nav-icon name="trash" class="w-3 h-3" />
-                                                    Cancel
-                                                </span>
+                                                @foreach (['truck' => 'Collect', 'x' => 'Skip', 'trash' => 'Cancel'] as $icon => $label)
+                                                    <span title="Subscription is paused" class="flex-1 inline-flex items-center justify-center gap-1 h-9 bg-surface-2 text-ink-faint text-xs font-bold px-1 rounded-lg cursor-not-allowed">
+                                                        <x-nav-icon :name="$icon" class="w-3 h-3" />
+                                                        {{ $label }}
+                                                    </span>
+                                                @endforeach
                                             @endif
                                         </div>
                                     @endcan
@@ -565,243 +590,325 @@
             @endif
         </div>
 
-        <div x-show="tab === 'packages'" x-cloak class="bg-surface border border-line rounded-2xl overflow-hidden shadow-sm hidden md:block">
-            <table class="w-full text-sm">
-                <thead class="bg-surface-2">
-                    <tr>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Package</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Allowance</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Status</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Since</th>
-                        <th class="px-4 py-3"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($subscriptions as $subscription)
-                        <tr class="border-t border-line hover:bg-surface-2">
-                            <td class="px-4 py-3 text-ink font-medium">{{ $subscription->subscriptionPackage->name }}</td>
-                            <td class="px-4 py-3 font-mono text-ink-muted">{{ $subscription->subscriptionPackage->clothes_allowance }} items</td>
-                            <td class="px-4 py-3">
+        @can('payments.manage')
+            @if ($hasOutstandingBalance)
+                <livewire:dashboard-collect :for-customer="$customer->id" />
+            @endif
+        @endcan
+
+        @php
+            // Filter chips + search + 15-a-page paging for the Orders and
+            // Payments tables. Inline (not in app.js) because Livewire starts
+            // Alpine before the Vite bundle runs. Rows carry data-row,
+            // data-tags (space separated) and data-search (lower case).
+            $tableState = "{ filter: 'all', q: '', page: 0, per: 15, shown: new Set(), total: 0,
+                init() { this.\$watch('filter', () => { this.page = 0; this.apply() }); this.\$watch('q', () => { this.page = 0; this.apply() }); this.\$watch('page', () => this.apply()); this.apply() },
+                apply() { const q = this.q.trim().toLowerCase(); const m = [...this.\$refs.body.querySelectorAll('tr[data-row]')].filter(r => (this.filter === 'all' || r.dataset.tags.split(' ').includes(this.filter)) && (! q || r.dataset.search.includes(q))); this.total = m.length; if (this.page > 0 && this.page * this.per >= m.length) { this.page = 0 } this.shown = new Set(m.slice(this.page * this.per, (this.page + 1) * this.per).map(r => r.dataset.row)) },
+                get pages() { return Math.max(1, Math.ceil(this.total / this.per)) } }";
+            $chip = "min-h-[2.25rem] px-3 rounded-full border text-[13px] font-bold transition-colors";
+            $chipOn = "border-accent bg-accent-soft text-accent-ink";
+            $chipOff = "border-line-strong bg-surface text-ink hover:border-accent";
+            $th = 'text-left font-mono text-[11px] uppercase tracking-wide text-ink-muted px-4 py-3 whitespace-nowrap';
+            // Payment method tags: a colour each, so the mix reads at a glance.
+            $methodTone = ['cash' => 'bg-success-soft text-success', 'wave' => 'bg-accent-soft text-accent-ink', 'aps' => 'bg-[#0b1e3f] text-white', 'store_credit' => 'bg-amber-100 text-amber-800', 'other' => 'bg-pill-bg text-pill-ink'];
+
+            // Orders: one row of facts per order, computed once.
+            $orderRows = $orders->map(function ($order) {
+                $isCycleOrder = $order->order_source === 'subscription';
+                $cancelled = $order->status === 'cancelled';
+                $due = $cancelled ? 0 : ($isCycleOrder ? ($order->subscriptionCycle()?->balanceDue() ?? 0) : $order->balanceDue());
+
+                return (object) [
+                    'order' => $order,
+                    'isCycleOrder' => $isCycleOrder,
+                    'cancelled' => $cancelled,
+                    'due' => $due,
+                    'inShop' => in_array($order->status, ['received', 'wash', 'completed'], true),
+                ];
+            });
+            $ordersInShop = $orderRows->where('inShop', true);
+            $ordersUnpaid = $orderRows->filter(fn ($r) => $r->due > 0);
+            $lastOrder = $orders->first();
+
+            // Payments summary.
+            $refundedPayments = $payments->whereIn('status', ['refunded', 'partially_refunded']);
+            $topMethod = $payments->countBy('method')->sortDesc();
+            $topMethodKey = $topMethod->keys()->first();
+            $methodNames = ['cash' => 'Cash', 'wave' => 'Wave', 'aps' => 'APS', 'other' => 'Other', 'store_credit' => 'Store credit'];
+
+            // Credit totals.
+            $creditAdded = $creditTransactions->where('type', 'credit')->sum('amount');
+            $creditUsed = $creditTransactions->where('type', 'debit')->sum('amount');
+
+            $canStartSubscription = auth()->user()->can('subscriptions.manage') && $customer->customer_type === 'subscription';
+        @endphp
+
+        {{-- Packages: one card per subscription --}}
+        <div x-show="tab === 'packages'" x-cloak class="flex flex-col gap-4" data-tab-packages>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <h3 class="text-lg font-extrabold text-ink">Packages</h3>
+                <span class="text-sm text-ink-muted">Every subscription this customer has had</span>
+                <span class="flex-1"></span>
+                @if ($canStartSubscription)
+                    @if ($hasOutstandingBalance)
+                        <span class="inline-flex items-center h-10 px-4 rounded-lg bg-surface-2 text-ink-faint text-sm font-bold cursor-not-allowed" title="Settle the outstanding balance first">+ New subscription</span>
+                    @else
+                        <button type="button" @click="$dispatch('open-panel', 'new-subscription')" class="inline-flex items-center h-10 px-4 rounded-lg bg-accent text-white text-sm font-bold shadow-sm hover:opacity-90 transition-opacity">+ New subscription</button>
+                    @endif
+                @endif
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                @forelse ($subscriptions as $subscription)
+                    @php
+                        $live = $subscription->status !== 'cancelled';
+                        $latestCycle = $subscription->cycles->first();
+                        $price = $latestCycle?->monthly_price_snapshot ?? $subscription->subscriptionPackage->monthly_price;
+                        $cycleCollections = $latestCycle ? $subscription->collections->where('subscription_cycle_id', $latestCycle->id) : collect();
+                        $note = match (true) {
+                            $subscription->status === 'cancelled' => $subscription->end_date ? 'Ended '.$subscription->end_date->format('M j, Y') : 'Cancelled',
+                            $subscription->status === 'paused' => 'Paused',
+                            $latestCycle !== null => $latestCycle->starts_on->format('M').' cycle: '.$cycleCollections->where('status', 'collected')->count().' of '.$cycleCollections->count().' pickups used',
+                            default => 'No cycle yet',
+                        };
+                    @endphp
+                    <div class="bg-surface border rounded-2xl overflow-hidden shadow-sm {{ $live ? 'border-accent-soft' : 'border-line opacity-80' }}">
+                        <div class="h-1.5 {{ $live ? 'bg-accent' : 'bg-line-strong' }}"></div>
+                        <div class="p-5 flex flex-col gap-3">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="text-[17px] font-extrabold text-ink truncate">{{ $subscription->subscriptionPackage->name }}</div>
+                                    <div class="text-sm text-ink-muted">{{ $subscription->collection_type === 'scheduled' ? 'Scheduled' : 'Non-scheduled' }}</div>
+                                </div>
                                 <x-status-pill :status="$subscription->status" />
-                                @if ($subscription->status === 'active' && $subscription->cycles->first()?->isExhausted())
-                                    <span class="ml-1 inline-flex items-center font-mono text-xs font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">Renewal due</span>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3 font-mono text-xs text-ink-faint">{{ $subscription->start_date->format('Y-m-d') }}</td>
-                            <td class="px-4 py-3 text-right"><a href="{{ route('subscriptions.show', $subscription) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-accent-ink bg-accent-soft hover:bg-accent-soft/70 px-2.5 py-1 rounded-lg transition-colors">View <span aria-hidden="true">&rarr;</span></a></td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5" class="px-4 py-10 text-center text-ink-faint text-sm">No packages yet.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        <div x-show="tab === 'packages'" x-cloak class="md:hidden space-y-3">
-            @forelse ($subscriptions as $subscription)
-                <a href="{{ route('subscriptions.show', $subscription) }}" class="block bg-surface border border-line rounded-2xl p-4">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="font-medium text-ink">{{ $subscription->subscriptionPackage->name }}</span>
-                        <div class="flex items-center gap-1">
-                            <x-status-pill :status="$subscription->status" />
-                            @if ($subscription->status === 'active' && $subscription->cycles->first()?->isExhausted())
-                                <span class="inline-flex items-center font-mono text-xs font-semibold px-2 py-0.5 rounded-full bg-accent-soft text-accent-ink">Renewal due</span>
-                            @endif
+                            </div>
+                            <div class="flex items-baseline gap-1">
+                                <span class="text-2xl font-extrabold text-ink tabular-nums">GMD {{ number_format($price, 0) }}</span>
+                                <span class="text-sm text-ink-muted">/ cycle</span>
+                            </div>
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="bg-surface-2 rounded-lg px-2.5 py-2"><div class="text-[11px] text-ink-muted">Pickups</div><div class="font-mono font-bold text-ink">{{ $subscription->collections_per_month }}</div></div>
+                                <div class="bg-surface-2 rounded-lg px-2.5 py-2"><div class="text-[11px] text-ink-muted">Clothes</div><div class="font-mono font-bold text-ink">{{ $subscription->max_clothes_per_cycle }}</div></div>
+                                <div class="bg-surface-2 rounded-lg px-2.5 py-2"><div class="text-[11px] text-ink-muted">Since</div><div class="font-mono font-bold text-ink">{{ $subscription->start_date->format('M Y') }}</div></div>
+                            </div>
+                            <div class="flex items-center justify-between gap-3 pt-3 border-t border-line text-[13px]">
+                                <span class="text-ink-muted">{{ $note }}</span>
+                                <a href="{{ route('subscriptions.show', $subscription) }}" class="{{ $viewAll }}">View <span aria-hidden="true">&rarr;</span></a>
+                            </div>
                         </div>
                     </div>
-                    <div class="flex items-center justify-between text-sm text-ink-muted">
-                        <span>{{ $subscription->subscriptionPackage->clothes_allowance }} items</span>
-                        <span class="font-mono text-xs">{{ $subscription->start_date->format('Y-m-d') }}</span>
-                    </div>
-                </a>
-            @empty
-                <div class="bg-surface border border-line rounded-2xl p-10 text-center text-ink-faint text-sm">No packages yet.</div>
-            @endforelse
+                @empty
+                    <div class="md:col-span-2 xl:col-span-3 bg-surface border border-line rounded-2xl p-10 text-center text-ink-muted text-sm">No packages yet.</div>
+                @endforelse
+            </div>
         </div>
 
-        <div x-show="tab === 'orders'" x-cloak class="bg-surface border border-line rounded-2xl overflow-hidden shadow-sm hidden md:block">
-            <table class="w-full text-sm">
-                <thead class="bg-surface-2">
-                    <tr>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Order</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Status</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Total</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Created</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($orders as $order)
-                        <tr class="border-t border-line hover:bg-surface-2">
-                            <td class="px-4 py-3"><a href="{{ route('orders.show', $order) }}" class="font-mono font-medium text-ink hover:text-accent-ink">{{ $order->order_number }}</a></td>
-                            <td class="px-4 py-3"><x-status-pill :status="$order->status" /></td>
-                            <td class="px-4 py-3 font-mono tabular-nums text-ink">GMD {{ number_format($order->total_amount, 2) }}</td>
-                            <td class="px-4 py-3 font-mono text-xs text-ink-faint">{{ $order->created_at->format('Y-m-d H:i') }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="4" class="px-4 py-10 text-center text-ink-faint text-sm">No orders yet.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        <div x-show="tab === 'orders'" x-cloak class="md:hidden space-y-3">
-            @forelse ($orders as $order)
-                <a href="{{ route('orders.show', $order) }}" class="block bg-surface border border-line rounded-2xl p-4">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="font-mono font-medium text-ink">{{ $order->order_number }}</span>
-                        <x-status-pill :status="$order->status" />
-                    </div>
-                    <div class="flex items-center justify-between text-sm text-ink-muted">
-                        <span class="font-mono text-xs">{{ $order->created_at->format('Y-m-d H:i') }}</span>
-                        <span class="font-mono tabular-nums text-ink">GMD {{ number_format($order->total_amount, 2) }}</span>
-                    </div>
-                </a>
-            @empty
-                <div class="bg-surface border border-line rounded-2xl p-10 text-center text-ink-faint text-sm">No orders yet.</div>
-            @endforelse
-        </div>
+        {{-- Orders: summary, filters, search, table --}}
+        <div x-show="tab === 'orders'" x-cloak class="flex flex-col gap-4" data-tab-orders>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <x-summary-tile label="All orders" :value="$orders->count()" :sub="$orders->isNotEmpty() ? 'since '.$orders->last()->created_at->format('M Y') : 'none yet'" icon="clipboard" tone="blue" />
+                <x-summary-tile label="In the shop" :value="$ordersInShop->count()" :sub="$ordersInShop->where('order.status', 'completed')->count().' ready to hand over'" icon="washer" tone="amber" :highlight="$ordersInShop->isNotEmpty()" />
+                @if ($ordersUnpaid->isNotEmpty())
+                    <x-summary-tile label="Unpaid" :value="$ordersUnpaid->count()" :sub="'GMD '.number_format($ordersUnpaid->sum('due'), 2).' owed'" icon="alert" tone="critical" highlight />
+                @else
+                    <x-summary-tile label="Unpaid" value="0" sub="all paid" icon="check" tone="success" />
+                @endif
+                <x-summary-tile label="Last order" :value="$lastOrder?->created_at->format('M j') ?? '—'" :sub="$lastOrder?->order_number" icon="receipt" tone="navy" />
+            </div>
 
-        <div x-show="tab === 'payments'" x-cloak class="bg-surface border border-line rounded-2xl overflow-hidden shadow-sm hidden md:block">
-            <table class="w-full text-sm">
-                <thead class="bg-surface-2">
-                    <tr>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Date</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Source</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Method</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Status</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Amount</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($payments as $payment)
-                        <tr class="border-t border-line hover:bg-surface-2">
-                            <td class="px-4 py-3 font-mono text-xs text-ink-faint">{{ $payment->created_at->format('Y-m-d H:i') }}</td>
-                            <td class="px-4 py-3">
-                                @if ($payment->order)
-                                    <a href="{{ route('orders.show', $payment->order) }}" class="font-mono text-accent-ink hover:underline">{{ $payment->order->order_number }}</a>
-                                @else
-                                    <span class="text-ink-faint">Subscription</span>
-                                @endif
-                            </td>
-                            <td class="px-4 py-3 text-ink-muted">{{ $payment->methodLabel() }}</td>
-                            <td class="px-4 py-3"><x-status-pill :status="$payment->status" /></td>
-                            <td class="px-4 py-3 font-mono tabular-nums text-ink">GMD {{ number_format($payment->amount, 2) }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5" class="px-4 py-10 text-center text-ink-faint text-sm">No payments yet.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        <div x-show="tab === 'payments'" x-cloak class="md:hidden space-y-3">
-            @forelse ($payments as $payment)
-                <div class="bg-surface border border-line rounded-2xl p-4">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="text-ink">
-                            @if ($payment->order)
-                                <a href="{{ route('orders.show', $payment->order) }}" class="font-mono text-accent-ink hover:underline">{{ $payment->order->order_number }}</a>
-                            @else
-                                Subscription
-                            @endif
-                        </span>
-                        <x-status-pill :status="$payment->status" />
-                    </div>
-                    <div class="flex items-center justify-between text-sm text-ink-muted">
-                        <span>{{ $payment->methodLabel() }}</span>
-                        <span class="font-mono tabular-nums text-ink">GMD {{ number_format($payment->amount, 2) }}</span>
-                    </div>
+            <div class="bg-surface border border-line rounded-2xl shadow-sm overflow-hidden" x-data="{{ $tableState }}">
+                <div class="flex flex-wrap items-center gap-2 px-4 py-3.5 border-b border-line">
+                    <span class="text-[15px] font-extrabold text-ink mr-2">Orders</span>
+                    @foreach (['all' => ['All', $orderRows->count()], 'walk' => ['Walk-in', $orderRows->where('isCycleOrder', false)->count()], 'sub' => ['Subscription', $orderRows->where('isCycleOrder', true)->count()], 'unpaid' => ['Unpaid', $ordersUnpaid->count()]] as $key => [$label, $count])
+                        <button type="button" @click="filter = '{{ $key }}'" :class="filter === '{{ $key }}' ? '{{ $chipOn }}' : '{{ $chipOff }}'" class="{{ $chip }}">{{ $label }} <span class="font-mono opacity-70">{{ $count }}</span></button>
+                    @endforeach
+                    <span class="flex-1"></span>
+                    <label class="sr-only" for="orders-search">Search orders</label>
+                    <input id="orders-search" type="search" x-model.debounce.200ms="q" placeholder="Search order number…" class="h-10 w-full sm:w-56 bg-surface border-line-strong rounded-lg text-sm focus:border-accent focus:ring-accent">
                 </div>
-            @empty
-                <div class="bg-surface border border-line rounded-2xl p-10 text-center text-ink-faint text-sm">No payments yet.</div>
-            @endforelse
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm min-w-[720px]">
+                        <thead class="bg-surface-2">
+                            <tr>
+                                <th class="{{ $th }}">Order</th>
+                                <th class="{{ $th }}">Source</th>
+                                <th class="{{ $th }}">Status</th>
+                                <th class="{{ $th }} !text-right">Total</th>
+                                <th class="{{ $th }} !text-right">Balance</th>
+                                <th class="{{ $th }}">Created</th>
+                            </tr>
+                        </thead>
+                        <tbody x-ref="body">
+                            @foreach ($orderRows as $row)
+                                @php $order = $row->order; @endphp
+                                <tr data-row="{{ $order->id }}" data-tags="{{ trim(($row->isCycleOrder ? 'sub' : 'walk').($row->due > 0 ? ' unpaid' : '')) }}" data-search="{{ Str::lower($order->order_number) }}" x-show="shown.has('{{ $order->id }}')" class="border-t border-line {{ $row->due > 0 ? 'bg-red-50 hover:bg-red-100 dark:bg-critical-soft' : 'hover:bg-surface-2' }}">
+                                    <td class="px-4 py-3"><a href="{{ route('orders.show', $order) }}" class="font-mono font-bold text-accent-ink hover:underline">{{ $order->order_number }}</a></td>
+                                    <td class="px-4 py-3">
+                                        <span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-full {{ $row->isCycleOrder ? 'bg-accent-soft text-accent-ink' : 'bg-pill-bg text-pill-ink' }}">{{ $row->isCycleOrder ? 'Subscription' : 'Walk-in' }}</span>
+                                    </td>
+                                    <td class="px-4 py-3"><x-status-pill :status="$order->status" /></td>
+                                    <td class="px-4 py-3 text-right font-mono tabular-nums text-ink">{{ $row->isCycleOrder && (float) $order->total_amount <= 0 ? 'Plan' : 'GMD '.number_format($order->total_amount, 2) }}</td>
+                                    <td class="px-4 py-3 text-right font-mono tabular-nums font-bold">
+                                        @if ($row->cancelled)
+                                            <span class="text-ink-muted font-normal">Not charged</span>
+                                        @elseif ($row->due > 0)
+                                            <span class="text-critical">GMD {{ number_format($row->due, 2) }} due</span>
+                                        @else
+                                            <span class="text-success">Paid in full</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3 font-mono text-xs text-ink-muted whitespace-nowrap">{{ $order->created_at->format('M j, Y H:i') }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                    <p x-show="total === 0" class="px-4 py-10 text-center text-ink-muted text-sm">{{ $orders->isEmpty() ? 'No orders yet.' : 'No orders match.' }}</p>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-line text-[13px] text-ink-muted">
+                    <span x-text="total === 0 ? '' : 'Showing ' + (page * per + 1) + '–' + Math.min(total, (page + 1) * per) + ' of ' + total + ' orders'"></span>
+                    <span class="flex gap-1.5" x-show="pages > 1">
+                        <button type="button" @click="page--" :disabled="page === 0" class="h-9 px-3 rounded-lg bg-surface-2 text-ink font-bold disabled:text-ink-faint disabled:cursor-not-allowed">&larr; Prev</button>
+                        <button type="button" @click="page++" :disabled="page >= pages - 1" class="h-9 px-3 rounded-lg bg-surface-2 text-ink font-bold disabled:text-ink-faint disabled:cursor-not-allowed">Next &rarr;</button>
+                    </span>
+                </div>
+            </div>
         </div>
 
-        <div x-show="tab === 'damage'" x-cloak class="bg-surface border border-line rounded-2xl overflow-hidden shadow-sm hidden md:block">
-            <table class="w-full text-sm">
-                <thead class="bg-surface-2">
-                    <tr>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Reported</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Order</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Type</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($damageRecords as $damage)
-                        <tr class="border-t border-line hover:bg-surface-2">
-                            <td class="px-4 py-3 font-mono text-xs text-ink-faint">{{ $damage->created_at->format('Y-m-d H:i') }}</td>
-                            <td class="px-4 py-3"><a href="{{ route('damage.show', $damage) }}" class="font-mono text-accent-ink hover:underline">{{ $damage->order->order_number }}</a></td>
-                            <td class="px-4 py-3 text-ink-muted">{{ $damage->damageType->name ?? '—' }}</td>
-                            <td class="px-4 py-3"><x-status-pill :status="$damage->status" /></td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="4" class="px-4 py-10 text-center text-ink-faint text-sm">No damage reports.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+        {{-- Payments: summary, filters, search, table --}}
+        <div x-show="tab === 'payments'" x-cloak class="flex flex-col gap-4" data-tab-payments>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <x-summary-tile label="Paid in total" :value="'GMD '.number_format($stats['lifetimeSpend'], 2)" :sub="$payments->count().' '.Str::plural('payment', $payments->count())" icon="analytics" tone="success" highlight />
+                <x-summary-tile label="Last payment" :value="$lastPayment ? 'GMD '.number_format($lastPayment->amount, 2) : '—'" :sub="$lastPayment ? $lastPayment->created_at->format('M j').' · '.$lastPayment->methodLabel() : 'none yet'" icon="wallet" tone="blue" />
+                <x-summary-tile label="Refunded" :value="$refundedPayments->count()" :sub="Str::plural('payment', $refundedPayments->count()).' refunded'" icon="repeat" tone="amber" :highlight="$refundedPayments->isNotEmpty()" />
+                <x-summary-tile label="Most used" :value="$topMethodKey ? ($methodNames[$topMethodKey] ?? ucfirst($topMethodKey)) : '—'" :sub="$topMethodKey ? $topMethod->first().' of '.$payments->count().' payments' : null" icon="zap" tone="navy" />
+            </div>
+
+            <div class="bg-surface border border-line rounded-2xl shadow-sm overflow-hidden" x-data="{{ $tableState }}">
+                <div class="flex flex-wrap items-center gap-2 px-4 py-3.5 border-b border-line">
+                    <span class="text-[15px] font-extrabold text-ink mr-2">Payments</span>
+                    @foreach (['all' => ['All', $payments->count()], 'order' => ['Orders', $payments->whereNotNull('order_id')->count()], 'sub' => ['Subscription fees', $payments->whereNull('order_id')->count()], 'refunded' => ['Refunded', $refundedPayments->count()]] as $key => [$label, $count])
+                        <button type="button" @click="filter = '{{ $key }}'" :class="filter === '{{ $key }}' ? '{{ $chipOn }}' : '{{ $chipOff }}'" class="{{ $chip }}">{{ $label }} <span class="font-mono opacity-70">{{ $count }}</span></button>
+                    @endforeach
+                    <span class="flex-1"></span>
+                    <label class="sr-only" for="payments-search">Search payments</label>
+                    <input id="payments-search" type="search" x-model.debounce.200ms="q" placeholder="Search payments…" class="h-10 w-full sm:w-56 bg-surface border-line-strong rounded-lg text-sm focus:border-accent focus:ring-accent">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm min-w-[680px]">
+                        <thead class="bg-surface-2">
+                            <tr>
+                                <th class="{{ $th }}">Date</th>
+                                <th class="{{ $th }}">For</th>
+                                <th class="{{ $th }}">Method</th>
+                                <th class="{{ $th }}">Status</th>
+                                <th class="{{ $th }} !text-right">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody x-ref="body">
+                            @foreach ($payments as $payment)
+                                @php
+                                    $planName = $payment->subscription?->subscriptionPackage?->name ?? 'Subscription';
+                                    $forText = $payment->order ? $payment->order->order_number : $planName;
+                                    $refunded = in_array($payment->status, ['refunded', 'partially_refunded'], true);
+                                    $tags = ($payment->order_id ? 'order' : 'sub').($refunded ? ' refunded' : '');
+                                @endphp
+                                <tr data-row="{{ $payment->id }}" data-tags="{{ $tags }}" data-search="{{ Str::lower($forText.' '.$payment->methodLabel()) }}" x-show="shown.has('{{ $payment->id }}')" class="border-t border-line {{ $refunded ? 'bg-amber-50 hover:bg-amber-100 dark:bg-surface-2' : 'hover:bg-surface-2' }}">
+                                    <td class="px-4 py-3 font-mono text-xs text-ink-muted whitespace-nowrap">{{ $payment->created_at->format('M j, Y H:i') }}</td>
+                                    <td class="px-4 py-3">
+                                        @if ($payment->order)
+                                            <a href="{{ route('orders.show', $payment->order) }}" class="font-mono font-bold text-accent-ink hover:underline">{{ $payment->order->order_number }}</a>
+                                            <div class="text-xs text-ink-muted">{{ $payment->order->order_source === 'walk_in' ? 'Walk-in order' : 'Subscription order' }}</div>
+                                        @else
+                                            <span class="font-bold text-ink">{{ $planName }}</span>
+                                            <div class="text-xs text-ink-muted">{{ $payment->subscriptionCycle ? $payment->subscriptionCycle->starts_on->format('M Y').' fee' : 'Subscription fee' }}</div>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3"><span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-full {{ $methodTone[$payment->method] ?? 'bg-pill-bg text-pill-ink' }}">{{ $payment->methodLabel() }}</span></td>
+                                    <td class="px-4 py-3"><x-status-pill :status="$payment->status" /></td>
+                                    <td class="px-4 py-3 text-right font-mono font-bold tabular-nums {{ $payment->status === 'refunded' ? 'text-amber-700 line-through' : 'text-ink' }}">GMD {{ number_format($payment->amount, 2) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                    <p x-show="total === 0" class="px-4 py-10 text-center text-ink-muted text-sm">{{ $payments->isEmpty() ? 'No payments yet.' : 'No payments match.' }}</p>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-line text-[13px] text-ink-muted">
+                    <span x-text="total === 0 ? '' : 'Showing ' + (page * per + 1) + '–' + Math.min(total, (page + 1) * per) + ' of ' + total + ' payments'"></span>
+                    <span class="flex gap-1.5" x-show="pages > 1">
+                        <button type="button" @click="page--" :disabled="page === 0" class="h-9 px-3 rounded-lg bg-surface-2 text-ink font-bold disabled:text-ink-faint disabled:cursor-not-allowed">&larr; Prev</button>
+                        <button type="button" @click="page++" :disabled="page >= pages - 1" class="h-9 px-3 rounded-lg bg-surface-2 text-ink font-bold disabled:text-ink-faint disabled:cursor-not-allowed">Next &rarr;</button>
+                    </span>
+                </div>
+            </div>
         </div>
-        <div x-show="tab === 'damage'" x-cloak class="md:hidden space-y-3">
+
+        {{-- Damage: one card per report --}}
+        <div x-show="tab === 'damage'" x-cloak class="flex flex-col gap-3" data-tab-damage>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h3 class="text-lg font-extrabold text-ink">Damage reports</h3>
+                <span class="text-sm text-ink-muted">Items reported damaged on this customer's orders</span>
+            </div>
             @forelse ($damageRecords as $damage)
-                <a href="{{ route('damage.show', $damage) }}" class="block bg-surface border border-line rounded-2xl p-4">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="font-mono text-accent-ink">{{ $damage->order->order_number }}</span>
-                        <x-status-pill :status="$damage->status" />
+                @php
+                    $closed = in_array($damage->status, ['resolved', 'rejected'], true);
+                    $resolution = $damage->resolution;
+                    $outcome = match (true) {
+                        $resolution !== null => match ($resolution->resolution_type) {
+                            'store_credit' => 'Paid out GMD '.number_format($resolution->amount, 2).' as store credit',
+                            'cash' => 'Paid out GMD '.number_format($resolution->amount, 2).' in cash',
+                            default => 'Item replaced',
+                        },
+                        $damage->status === 'rejected' => 'Claim rejected',
+                        $damage->status === 'pending_review' => 'Waiting for a manager to review',
+                        default => ucfirst(str_replace('_', ' ', $damage->status)),
+                    };
+                @endphp
+                <div class="bg-surface border border-line rounded-2xl shadow-sm px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <span class="w-10 h-10 rounded-lg flex items-center justify-center flex-none {{ $closed ? 'bg-success-soft text-success' : 'bg-amber-100 text-amber-700' }}"><x-nav-icon name="alert" class="w-4.5 h-4.5" /></span>
+                    <div class="flex-[1_1_14rem] min-w-0">
+                        <div class="font-extrabold text-ink truncate">{{ $damage->damageType->name ?? 'Damage' }}@if ($damage->item_description) · <span class="font-semibold">{{ $damage->item_description }}</span>@endif</div>
+                        <div class="text-[13px] text-ink-muted">Order <a href="{{ route('orders.show', $damage->order) }}" class="font-mono font-bold text-accent-ink hover:underline">{{ $damage->order->order_number }}</a> · reported {{ $damage->created_at->format('M j, Y') }}</div>
                     </div>
-                    <div class="flex items-center justify-between text-sm text-ink-muted">
-                        <span>{{ $damage->damageType->name ?? '—' }}</span>
-                        <span class="font-mono text-xs">{{ $damage->created_at->format('Y-m-d H:i') }}</span>
-                    </div>
-                </a>
+                    <div class="flex-[1_1_12rem] text-[13px] text-ink-muted">{{ $outcome }}</div>
+                    <x-status-pill :status="$damage->status" />
+                    <a href="{{ route('damage.show', $damage) }}" class="{{ $viewAll }}">View <span aria-hidden="true">&rarr;</span></a>
+                </div>
             @empty
-                <div class="bg-surface border border-line rounded-2xl p-10 text-center text-ink-faint text-sm">No damage reports.</div>
+                <div class="bg-surface border border-line rounded-2xl p-10 text-center text-ink-muted text-sm">No damage reports.</div>
             @endforelse
         </div>
 
-        <div x-show="tab === 'credit'" x-cloak class="bg-surface border border-line rounded-2xl overflow-hidden shadow-sm hidden md:block">
-            <table class="w-full text-sm">
-                <thead class="bg-surface-2">
-                    <tr>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Date</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Type</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Notes</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Amount</th>
-                        <th class="text-left font-mono text-xs uppercase tracking-wide text-ink-faint px-4 py-3">Balance After</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($creditTransactions as $credit)
-                        <tr class="border-t border-line hover:bg-surface-2">
-                            <td class="px-4 py-3 font-mono text-xs text-ink-faint">{{ $credit->created_at->format('Y-m-d H:i') }}</td>
-                            <td class="px-4 py-3">
-                                <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-full {{ $credit->type === 'credit' ? 'bg-success-soft text-success' : 'bg-critical-soft text-critical' }}">
-                                    {{ ucfirst($credit->type) }}
-                                </span>
-                            </td>
-                            <td class="px-4 py-3 text-ink-muted">{{ $credit->notes ?: ucfirst(str_replace('_', ' ', $credit->reference_type ?? '—')) }}</td>
-                            <td class="px-4 py-3 font-mono tabular-nums text-ink">{{ $credit->type === 'credit' ? '+' : '−' }} GMD {{ number_format($credit->amount, 2) }}</td>
-                            <td class="px-4 py-3 font-mono tabular-nums text-ink-muted">GMD {{ number_format($credit->balance_after, 2) }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="5" class="px-4 py-10 text-center text-ink-faint text-sm">No credit activity yet.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-        <div x-show="tab === 'credit'" x-cloak class="md:hidden space-y-3">
-            @forelse ($creditTransactions as $credit)
-                <div class="bg-surface border border-line rounded-2xl p-4">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="font-mono text-xs font-semibold px-2.5 py-1 rounded-full {{ $credit->type === 'credit' ? 'bg-success-soft text-success' : 'bg-critical-soft text-critical' }}">
-                            {{ ucfirst($credit->type) }}
-                        </span>
-                        <span class="font-mono tabular-nums text-ink">{{ $credit->type === 'credit' ? '+' : '−' }} GMD {{ number_format($credit->amount, 2) }}</span>
-                    </div>
-                    <div class="flex items-center justify-between text-sm text-ink-muted">
-                        <span>{{ $credit->notes ?: ucfirst(str_replace('_', ' ', $credit->reference_type ?? '—')) }}</span>
-                        <span class="font-mono text-xs">{{ $credit->created_at->format('Y-m-d') }}</span>
-                    </div>
+        {{-- Credit history: balance card + timeline --}}
+        <div x-show="tab === 'credit'" x-cloak class="flex flex-wrap gap-5 items-start" data-tab-credit>
+            <div class="flex-[1_1_16rem] bg-surface border border-line border-t-4 border-t-amber-500 rounded-2xl p-5 shadow-sm min-w-0">
+                <div class="text-xs font-bold text-ink-muted">Store credit now</div>
+                <div class="text-3xl font-extrabold text-ink tabular-nums mt-1 mb-1.5">GMD {{ number_format($customer->store_credit_balance, 2) }}</div>
+                <p class="text-[13px] text-ink-muted">Credit comes from refunds and damage payouts, and can be applied when paying an order or a subscription fee.</p>
+                <div class="grid grid-cols-2 gap-2 mt-4">
+                    <div class="bg-success-soft rounded-lg px-2.5 py-2"><div class="text-[11px] text-success">Added</div><div class="font-mono font-bold text-success">GMD {{ number_format($creditAdded, 2) }}</div></div>
+                    <div class="bg-critical-soft rounded-lg px-2.5 py-2"><div class="text-[11px] text-critical">Used</div><div class="font-mono font-bold text-critical">GMD {{ number_format($creditUsed, 2) }}</div></div>
                 </div>
-            @empty
-                <div class="bg-surface border border-line rounded-2xl p-10 text-center text-ink-faint text-sm">No credit activity yet.</div>
-            @endforelse
+            </div>
+            <div class="flex-[3_1_28rem] {{ $card }}">
+                <div class="{{ $cardTitle }}">History</div>
+                @forelse ($creditTransactions as $credit)
+                    @php $isCredit = $credit->type === 'credit'; @endphp
+                    <div class="flex gap-3.5 py-3 {{ $loop->first ? '' : 'border-t border-line' }}">
+                        <span class="w-8 h-8 rounded-full flex items-center justify-center flex-none font-extrabold {{ $isCredit ? 'bg-success-soft text-success' : 'bg-critical-soft text-critical' }}" aria-hidden="true">{{ $isCredit ? '+' : '−' }}</span>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex justify-between gap-3">
+                                <span class="font-bold text-ink">{{ $credit->notes ?: ucfirst(str_replace('_', ' ', $credit->reference_type ?? ($isCredit ? 'Credit' : 'Used'))) }}</span>
+                                <span class="font-mono font-bold tabular-nums whitespace-nowrap {{ $isCredit ? 'text-success' : 'text-critical' }}">{{ $isCredit ? '+' : '−' }} GMD {{ number_format($credit->amount, 2) }}</span>
+                            </div>
+                            <div class="flex justify-between gap-3 text-xs text-ink-muted">
+                                <span class="font-mono">{{ $credit->created_at->format('M j, Y H:i') }}</span>
+                                <span>Balance after <span class="font-mono">GMD {{ number_format($credit->balance_after, 2) }}</span></span>
+                            </div>
+                        </div>
+                    </div>
+                @empty
+                    <p class="text-sm text-ink-muted">No credit activity yet.</p>
+                @endforelse
+            </div>
         </div>
 
         @can('payments.manage')
@@ -1001,10 +1108,10 @@
         @endcan
 
         @can('customers.manage')
-            <x-slide-panel name="customer-edit" title="Edit Customer" :error-fields="['full_name', 'phone', 'email', 'customer_type', 'address', 'notes']">
+            <x-slide-panel name="customer-edit" title="Edit {{ $customer->full_name }}" wide :error-fields="['full_name', 'phone', 'email', 'customer_type', 'address', 'notes']">
                 <form method="POST" action="{{ route('customers.update', $customer) }}">
                     @method('PUT')
-                    @include('customers._form', ['panel' => true])
+                    @include('customers._form', ['panel' => true, 'owes' => $stats['balanceDue']])
                 </form>
             </x-slide-panel>
         @endcan

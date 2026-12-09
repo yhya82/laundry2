@@ -1,6 +1,7 @@
 {{--
     A dashboard row's header: coloured icon, title, one-line description and
-    a rule running to the edge. tone: blue | navy | amber.
+    a rule running to the edge. tone: blue | navy | amber | critical | success.
+    Also used for the customer profile's rows.
 --}}
 @props(['title', 'subtitle' => null, 'icon' => 'chart', 'tone' => 'blue', 'id' => null])
 
@@ -9,6 +10,8 @@
         'blue' => 'bg-accent text-white',
         'navy' => 'bg-[#0b1e3f] text-white',
         'amber' => 'bg-amber-600 text-white',
+        'critical' => 'bg-critical text-white',
+        'success' => 'bg-success text-white',
     ][$tone] ?? 'bg-accent text-white';
 @endphp
 

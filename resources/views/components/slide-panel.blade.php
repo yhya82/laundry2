@@ -1,4 +1,4 @@
-@props(['name', 'title', 'errorFields' => [], 'open' => null])
+@props(['name', 'title', 'errorFields' => [], 'open' => null, 'wide' => false])
 
 <div
     x-data="{ open: @js($open ?? collect($errorFields)->contains(fn ($f) => $errors->has($f))) }"
@@ -15,7 +15,7 @@
 
     <div
         x-show="open" x-cloak
-        class="fixed inset-y-0 right-0 z-50 w-full sm:w-96 bg-surface border-l border-line shadow-xl flex flex-col"
+        class="fixed inset-y-0 right-0 z-50 w-full {{ $wide ? 'sm:w-[35rem]' : 'sm:w-96' }} bg-surface border-l border-line shadow-xl flex flex-col"
         x-transition:enter="transition ease-out duration-300"
         x-transition:enter-start="translate-x-full"
         x-transition:enter-end="translate-x-0"

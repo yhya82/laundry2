@@ -16,10 +16,19 @@ use Illuminate\View\View;
 
 class CustomerController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, CustomerBalanceService $balances): View
     {
-        $sort = in_array($request->get('sort'), ['full_name', 'created_at'], true) ? $request->get('sort') : 'full_name';
+        // Sort menu: name A-Z, newest first, or who owes the most.
+        $sort = in_array($request->get('sort'), ['full_name', 'created_at', 'owes'], true) ? $request->get('sort') : 'full_name';
         $direction = $request->get('direction') === 'desc' ? 'desc' : 'asc';
+
+        // Filter tiles: all / walk_in / subscription / owes. The dashboard's
+        // Walk-in / Subscription tiles link here with ?type= too.
+        $type = in_array($request->get('type'), ['walk_in', 'subscription', 'owes'], true) ? $request->get('type') : null;
+
+        // Customer id => amount owed, biggest first (same rules as the profile).
+        $debtors = $balances->debtorTotals();
+        $debtorIds = $debtors->keys()->map(fn ($id) => (int) $id)->all();
 
         $customers = Customer::query()
             ->when($request->filled('q'), function ($query) use ($request) {
@@ -30,13 +39,33 @@ class CustomerController extends Controller
                     PhoneNumber::whereMatches($q, 'phone', (string) $request->get('q'));
                 });
             })
-            // The dashboard's Walk-in / Subscription tiles link here filtered.
-            ->when(in_array($request->get('type'), ['walk_in', 'subscription'], true), fn ($query) => $query->where('customer_type', $request->get('type')))
-            ->orderBy($sort, $direction)
+            ->when(in_array($type, ['walk_in', 'subscription'], true), fn ($query) => $query->where('customer_type', $type))
+            ->when($type === 'owes', fn ($query) => $query->whereIn('id', $debtorIds ?: [0]))
+            ->when($sort === 'owes', function ($query) use ($debtorIds) {
+                // Debtors first, in debt order (ids come from debtorTotals(),
+                // already ints), then everyone else by name.
+                if ($debtorIds !== []) {
+                    $cases = collect($debtorIds)->map(fn (int $id, int $rank) => "WHEN {$id} THEN {$rank}")->implode(' ');
+                    $query->orderByRaw("CASE id {$cases} ELSE ".count($debtorIds).' END');
+                }
+                $query->orderBy('full_name');
+            }, fn ($query) => $query->orderBy($sort, $direction))
             ->paginate(15)
             ->withQueryString();
 
-        return view('customers.index', compact('customers', 'sort', 'direction'));
+        $tiles = [
+            'all' => Customer::count(),
+            'walk_in' => Customer::where('customer_type', 'walk_in')->count(),
+            'subscription' => Customer::where('customer_type', 'subscription')->count(),
+            'owes' => $debtors->count(),
+            'owedTotal' => round($debtors->sum(), 2),
+            'newThisMonth' => Customer::where('created_at', '>=', now()->startOfMonth())->count(),
+            'onActivePlan' => Customer::where('customer_type', 'subscription')
+                ->whereHas('subscriptions', fn ($q) => $q->where('status', 'active'))
+                ->count(),
+        ];
+
+        return view('customers.index', compact('customers', 'sort', 'direction', 'type', 'debtors', 'tiles'));
     }
 
     public function create(): View
@@ -114,7 +143,7 @@ class CustomerController extends Controller
         $unpaidOrders = $orders->filter(fn ($order) => $order->status !== 'cancelled' && $order->balanceDue() > 0)->sortBy('created_at')->values();
 
         $lastPayment = $customer->paymentsQuery()->latest()->first();
-        $payments = $customer->paymentsQuery()->with(['order', 'subscription'])->latest()->get();
+        $payments = $customer->paymentsQuery()->with(['order', 'subscription.subscriptionPackage', 'subscriptionCycle'])->latest()->get();
 
         // Nulls (non-scheduled, "anytime" slots) sort last -- a dated pickup
         // is more informative to call "next" than an open-ended one.
@@ -168,7 +197,7 @@ class CustomerController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $damageRecords = $customer->damageRecords()->with(['damageType', 'order'])->latest()->get();
+        $damageRecords = $customer->damageRecords()->with(['damageType', 'order', 'resolution'])->latest()->get();
 
         $creditTransactions = $customer->creditTransactions()->latest()->get();
 
