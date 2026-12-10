@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreDamageRecordRequest;
 use App\Http\Requests\StoreDamageResolutionRequest;
 use App\Models\DamageRecord;
+use App\Models\DamageResolution;
 use App\Models\DamageType;
 use App\Models\Order;
 use App\Models\User;
@@ -19,15 +20,53 @@ class DamageRecordController extends Controller
 {
     public function __construct(protected NotificationDispatcher $notifications) {}
 
+    /** Status filter tiles on the Damages page, in review order. */
+    public const STATUSES = ['pending_review', 'under_investigation', 'approved', 'rejected', 'resolved'];
+
+    public const SORTS = ['newest' => 'Newest first', 'oldest' => 'Oldest first', 'customer' => 'Customer A–Z'];
+
     public function index(Request $request): View
     {
+        $status = in_array($request->get('status'), self::STATUSES, true) ? $request->get('status') : null;
+        $sort = array_key_exists((string) $request->get('sort'), self::SORTS) ? $request->get('sort') : 'newest';
+        $search = trim((string) $request->get('q'));
+
         $damageRecords = DamageRecord::with(['order.customer', 'damageType', 'reportedBy'])
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->get('status')))
-            ->latest()
+            ->select('damage_records.*')
+            ->when($status, fn ($q) => $q->where('damage_records.status', $status))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $q->where(fn ($w) => $w
+                    ->where('damage_records.item_description', 'like', $like)
+                    ->orWhereHas('order', fn ($o) => $o
+                        ->where('order_number', 'like', $like)
+                        ->orWhereHas('customer', fn ($c) => $c->where('full_name', 'like', $like))));
+            })
+            ->when($sort === 'customer', fn ($q) => $q
+                ->join('orders', 'orders.id', '=', 'damage_records.order_id')
+                ->join('customers', 'customers.id', '=', 'orders.customer_id')
+                ->orderBy('customers.full_name'))
+            ->when($sort === 'oldest', fn ($q) => $q->oldest('damage_records.created_at'))
+            ->when($sort === 'newest', fn ($q) => $q->latest('damage_records.created_at'))
+            ->orderByDesc('damage_records.id')
             ->paginate(20)
             ->withQueryString();
 
-        return view('damage.index', compact('damageRecords'));
+        $counts = DamageRecord::selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
+
+        $open = DamageRecord::whereIn('status', ['pending_review', 'under_investigation']);
+        $monthResolutions = DamageResolution::where('created_at', '>=', now()->startOfMonth())->get(['resolution_type', 'amount']);
+
+        $summary = [
+            'open' => (clone $open)->count(),
+            'oldestOpen' => (clone $open)->min('created_at'),
+            'approved' => (int) ($counts['approved'] ?? 0),
+            'paidOut' => (float) $monthResolutions->whereIn('resolution_type', ['cash', 'store_credit'])->sum('amount'),
+            'resolvedThisMonth' => $monthResolutions->count(),
+            'replacements' => $monthResolutions->where('resolution_type', 'replacement')->count(),
+        ];
+
+        return view('damage.index', compact('damageRecords', 'counts', 'status', 'sort', 'search', 'summary'));
     }
 
     public function create(Order $order): View

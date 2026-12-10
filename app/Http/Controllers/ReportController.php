@@ -45,6 +45,7 @@ class ReportController extends Controller
             'activePeriod' => $request->filled('from') || $request->filled('to') ? null : $request->get('period', 'month'),
             'revenue' => $revenue,
             'revenueTotal' => $revenue->sum('total'),
+            'paymentCount' => (int) $revenue->sum('count'),
             'damageByStatus' => $damageByStatus,
             'expensesByCategory' => $expensesByCategory,
             'expensesTotal' => $expensesByCategory->sum(),

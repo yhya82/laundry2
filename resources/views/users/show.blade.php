@@ -54,78 +54,63 @@
         ['label' => $user->name, 'url' => null],
     ]" />
 
-    <div x-data="{ pwOpen: @js($passwordBag->any()) }" @keydown.escape.window="pwOpen = false">
-        {{-- Header: a coloured band, then the person. --}}
-        <div class="bg-surface border border-line rounded-2xl mb-5 shadow-sm overflow-hidden">
-            <div class="h-20 bg-gradient-to-r from-sky-500/25 via-violet-500/20 to-emerald-500/20"></div>
-            <div class="px-6 pb-6 pt-4">
-                <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                    <div class="flex items-end gap-4 min-w-0">
-                        {{-- Only the avatar rises into the band; a solid backing keeps the band from showing through. --}}
-                        <span class="self-start -mt-12 flex-none rounded-full bg-surface ring-4 ring-surface shadow-md">
-                            <x-user-avatar :user="$user" size="lg" class="!ring-0" />
-                        </span>
-                        <div class="min-w-0 pb-0.5">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <h2 class="text-lg font-bold text-ink">{{ $user->name }}</h2>
-                                @if ($isSelf)
-                                    <span class="font-mono text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent-soft text-accent-ink">You</span>
-                                @endif
-                                <x-active-pill :active="$user->is_active" />
-                            </div>
-                            <div class="text-sm text-ink-muted mt-0.5 truncate">{{ $user->email }}</div>
-                            <div class="flex flex-wrap gap-1.5 mt-2">
-                                @foreach ($user->roles as $role)
-                                    <x-role-pill :role="$role" />
-                                @endforeach
-                            </div>
-                        </div>
-                    </div>
+    @php
+        $cardTitle = 'text-base font-bold text-ink';
+        $row = 'flex items-start justify-between gap-4 py-2.5';
+    @endphp
 
-                    <div class="flex items-center gap-2 flex-wrap">
-                        @if ($isAdmin)
-                            <button type="button" @click="pwOpen = true" class="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/10 text-amber-600 px-4 py-2 text-sm font-semibold hover:bg-amber-500 hover:text-white transition-colors">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons['password'] }}" /></svg>
-                                Change password
-                            </button>
-                        @endif
-                        @if (! $isSelf && $canManage)
-                            <form method="POST" action="{{ route('users.toggleActive', $user) }}"
-                                onsubmit="return confirm({{ \Illuminate\Support\Js::from($user->is_active
-                                    ? "Deactivate {$user->name}? They won't be able to sign in, and they'll be signed out of every device right away."
-                                    : "Activate {$user->name}? They'll be able to sign in again.") }})">
-                                @csrf
-                                <button type="submit" class="inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-lg transition-colors {{ $user->is_active ? 'bg-red-500/10 text-red-600 hover:bg-red-500 hover:text-white' : 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white' }}">
-                                    @if ($user->is_active)
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M22 10.5h-6m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM4 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.318 12.318 0 0 1 10.374 21c-2.331 0-4.512-.645-6.374-1.766Z" /></svg>
-                                        Deactivate
-                                    @else
-                                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM3 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.318 12.318 0 0 1 9.374 21c-2.331 0-4.512-.645-6.374-1.766Z" /></svg>
-                                        Activate
-                                    @endif
-                                </button>
-                            </form>
-                        @endif
-                    </div>
+    <div x-data="{ pwOpen: @js($passwordBag->any()) }" @keydown.escape.window="pwOpen = false" class="space-y-4">
+        {{-- Header: the person, their status and the two big actions. --}}
+        <div data-user-header class="bg-surface border border-line rounded-2xl p-5 flex flex-wrap items-center gap-4">
+            <x-user-avatar :user="$user" size="lg" class="shrink-0" />
+            <div class="flex-[1_1_18rem] min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-xl font-extrabold text-ink">{{ $user->name }}</h2>
+                    @if ($isSelf)
+                        <span class="font-mono text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-accent-soft text-accent-ink">You</span>
+                    @endif
+                    @foreach ($user->roles as $role)
+                        <x-role-pill :role="$role" />
+                    @endforeach
+                    <x-active-pill :active="$user->is_active" />
                 </div>
-                @error('user') <p class="text-critical text-sm mt-3">{{ $message }}</p> @enderror
+                <p class="text-sm text-ink-muted mt-1 truncate">
+                    {{ $user->email }}
+                    · staff since {{ $user->created_at?->format('F Y') ?? '—' }}
+                    · {{ $lastLogin ? 'last signed in '.$lastLogin->created_at->diffForHumans() : 'never signed in' }}
+                </p>
             </div>
+            <div class="flex flex-wrap items-center gap-2">
+                @if ($isAdmin)
+                    <button type="button" @click="pwOpen = true" class="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 text-sm font-bold hover:bg-amber-500 hover:text-white transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons['password'] }}" /></svg>
+                        Change password
+                    </button>
+                @endif
+                @if (! $isSelf && $canManage)
+                    <form method="POST" action="{{ route('users.toggleActive', $user) }}"
+                        onsubmit="return confirm({{ \Illuminate\Support\Js::from($user->is_active
+                            ? "Deactivate {$user->name}? They won't be able to sign in, and they'll be signed out of every device right away."
+                            : "Activate {$user->name}? They'll be able to sign in again.") }})">
+                        @csrf
+                        <button type="submit" class="inline-flex items-center h-11 px-4 rounded-xl text-sm font-bold transition-colors {{ $user->is_active ? 'bg-critical-soft text-critical hover:bg-critical hover:text-white' : 'bg-success-soft text-success hover:bg-success hover:text-white' }}">
+                            {{ $user->is_active ? 'Deactivate' : 'Activate' }}
+                        </button>
+                    </form>
+                @endif
+            </div>
+            @error('user') <p class="w-full text-critical text-sm">{{ $message }}</p> @enderror
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {{-- Details: read-only; the pencil (top-right) edits it in place. --}}
-            <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm" x-data="{ editing: @js($editBag->any()) }">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-2.5">
-                        <span class="w-8 h-8 rounded-lg bg-sky-500/10 text-sky-600 flex items-center justify-center">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons['name'] }}" /></svg>
-                        </span>
-                        <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Details</div>
-                    </div>
+            <section data-user-details class="bg-surface border border-line rounded-2xl p-5" x-data="{ editing: @js($editBag->any()) }">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="{{ $cardTitle }}">Details</h3>
                     @if ($canManage)
-                    <button type="button" x-show="! editing" @click="editing = true" class="{{ $pencil }}" title="Edit details" aria-label="Edit details">
-                        <x-nav-icon name="edit" class="w-3.5 h-3.5" />
-                    </button>
+                        <button type="button" x-show="! editing" @click="editing = true" class="{{ $pencil }}" title="Edit details" aria-label="Edit details">
+                            <x-nav-icon name="edit" class="w-3.5 h-3.5" />
+                        </button>
                     @endif
                 </div>
 
@@ -134,155 +119,134 @@
                 </div>
 
                 <dl x-show="! editing" class="divide-y divide-line text-sm">
-                    @foreach ([
-                        ['Full name', 'name', 'bg-sky-500/10 text-sky-600'],
-                        ['Email', 'email', 'bg-indigo-500/10 text-indigo-600'],
-                        ['Phone', 'phone', 'bg-teal-500/10 text-teal-600'],
-                        ['Joined', 'joined', 'bg-orange-500/10 text-orange-600'],
-                        ['Last sign-in', 'login', 'bg-violet-500/10 text-violet-600'],
-                        ['Password', 'password', 'bg-amber-500/10 text-amber-600'],
-                        ['Signed-in devices', 'devices', 'bg-emerald-500/10 text-emerald-600'],
-                    ] as [$label, $key, $chip])
-                        <div class="flex items-center gap-3 py-2.5">
-                            <span class="w-7 h-7 rounded-lg flex items-center justify-center flex-none {{ $chip }}">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons[$key] }}" /></svg>
-                            </span>
-                            <dt class="text-ink-muted flex-none">{{ $label }}</dt>
-                            <dd class="flex-1 min-w-0 text-right">
-                                @switch($key)
-                                    @case('name') <span class="text-ink font-medium">{{ $user->name }}</span> @break
-                                    @case('email') <span class="text-ink break-all">{{ $user->email }}</span> @break
-                                    @case('phone') <span class="text-ink font-mono text-xs">{{ $user->phone ? str_replace('+220', '+220 ', $user->phone) : '—' }}</span> @break
-                                    @case('joined') <span class="text-ink">{{ $user->created_at?->format('j M Y') ?? '—' }}</span> @break
-                                    @case('login')
-                                        @if ($lastLogin)
-                                            <div class="text-ink">{{ $lastLogin->created_at->diffForHumans() }}</div>
-                                            <div class="text-xs text-ink-faint">{{ $lastLogin->created_at->format('j M Y, H:i') }}{{ $lastLogin->ip_address ? ' · '.$lastLogin->ip_address : '' }}</div>
-                                        @else
-                                            <span class="text-ink-faint">Never</span>
-                                        @endif
-                                        @break
-                                    @case('password')
-                                        <span class="inline-flex text-xs font-semibold px-2 py-0.5 rounded-full ring-1 {{ $pwTone }}">{{ $pwText }}</span>
-                                        @if ($pwSub) <div class="text-xs text-ink-faint mt-1">{{ $pwSub }}</div> @endif
-                                        @break
-                                    @case('devices')
-                                        <span class="inline-flex items-center gap-1.5 text-xs font-semibold px-2 py-0.5 rounded-full ring-1 {{ $deviceCount ? 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/25' : 'bg-slate-500/10 text-slate-500 ring-slate-500/25' }}">
-                                            {{ $deviceCount ? $deviceCount.' '.Str::plural('device', $deviceCount) : 'None' }}
-                                        </span>
-                                        @if ($isAdmin)
-                                            <a href="{{ route('settings.index', ['tab' => 'security', 'sec_tab' => 'devices', 'sess_user' => $user->id]) }}" class="block text-xs text-accent-ink hover:underline mt-1">View in Security Center</a>
-                                        @endif
-                                        @break
-                                @endswitch
-                            </dd>
-                        </div>
-                    @endforeach
+                    <div class="{{ $row }}"><dt class="text-ink-muted">Full name</dt><dd class="font-bold text-ink text-right">{{ $user->name }}</dd></div>
+                    <div class="{{ $row }}"><dt class="text-ink-muted">Email</dt><dd class="font-bold text-ink text-right break-all">{{ $user->email }}</dd></div>
+                    <div class="{{ $row }}"><dt class="text-ink-muted">Phone</dt><dd class="font-bold font-mono text-ink text-right">{{ $user->phone ? str_replace('+220', '+220 ', $user->phone) : '—' }}</dd></div>
+                    <div class="{{ $row }}"><dt class="text-ink-muted">Joined</dt><dd class="font-bold text-ink text-right">{{ $user->created_at?->format('j M Y') ?? '—' }}</dd></div>
                 </dl>
-            </div>
+            </section>
 
-            <div class="space-y-5">
-                {{-- Roles: pills; the pencil edits them in place. --}}
-                <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm" x-data="{ editing: @js($errors->has('roles')) }">
-                    <div class="flex items-center justify-between mb-4">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-8 h-8 rounded-lg bg-violet-500/10 text-violet-600 flex items-center justify-center">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $actionIcon['role'] }}" /></svg>
+            {{-- Sign-in & security --}}
+            <section data-user-security class="bg-surface border border-line rounded-2xl p-5">
+                <h3 class="{{ $cardTitle }} mb-2">Sign-in &amp; security</h3>
+                <dl class="divide-y divide-line text-sm">
+                    <div class="{{ $row }}">
+                        <dt class="text-ink-muted">Last sign-in</dt>
+                        <dd class="text-right">
+                            @if ($lastLogin)
+                                <div class="font-bold text-ink">{{ $lastLogin->created_at->diffForHumans() }}</div>
+                                <div class="text-xs text-ink-faint">{{ $lastLogin->created_at->format('j M Y, H:i') }}{{ $lastLogin->ip_address ? ' · '.$lastLogin->ip_address : '' }}</div>
+                            @else
+                                <span class="text-ink-faint">Never</span>
+                            @endif
+                        </dd>
+                    </div>
+                    <div class="{{ $row }}">
+                        <dt class="text-ink-muted">Password</dt>
+                        <dd class="text-right">
+                            <span class="inline-flex text-xs font-bold px-2.5 py-1 rounded-full ring-1 {{ $pwTone }}">{{ $pwText }}</span>
+                            @if ($pwSub) <div class="text-xs text-ink-faint mt-1">{{ $pwSub }}</div> @endif
+                        </dd>
+                    </div>
+                    <div class="{{ $row }}">
+                        <dt class="text-ink-muted">Signed-in devices</dt>
+                        <dd class="text-right">
+                            <span class="inline-flex text-xs font-bold px-2.5 py-1 rounded-full ring-1 {{ $deviceCount ? 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/25' : 'bg-slate-500/10 text-slate-500 ring-slate-500/25' }}">
+                                {{ $deviceCount ? $deviceCount.' '.Str::plural('device', $deviceCount) : 'None' }}
                             </span>
-                            <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Roles</div>
-                        </div>
-                        @if ($canManage)
+                            @if ($isAdmin)
+                                <a href="{{ route('settings.index', ['tab' => 'security', 'sec_tab' => 'devices', 'sess_user' => $user->id]) }}" class="block text-xs font-bold text-accent-ink hover:underline mt-1">View in Security Center</a>
+                            @endif
+                        </dd>
+                    </div>
+                </dl>
+            </section>
+
+            {{-- Roles: pills; the pencil edits them in place. --}}
+            <section data-user-roles class="bg-surface border border-line rounded-2xl p-5" x-data="{ editing: @js($errors->has('roles')) }">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="{{ $cardTitle }}">Roles</h3>
+                    @if ($canManage)
                         <button type="button" x-show="! editing" @click="editing = true" class="{{ $pencil }}" title="Edit roles" aria-label="Edit roles">
                             <x-nav-icon name="edit" class="w-3.5 h-3.5" />
                         </button>
-                        @endif
-                    </div>
-
-                    <div x-show="! editing" class="flex flex-wrap gap-1.5">
-                        @forelse ($user->roles as $role)
-                            <x-role-pill :role="$role" class="!px-2.5 !py-1" />
-                        @empty
-                            <span class="text-sm text-ink-faint">No roles assigned.</span>
-                        @endforelse
-                    </div>
-
-                    <form x-show="editing" x-cloak method="POST" action="{{ route('users.roles.update', $user) }}" class="space-y-4">
-                        @csrf
-                        @method('PUT')
-                        <div class="flex flex-wrap gap-2">
-                            @foreach ($roles as $role)
-                                <label class="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-ink cursor-pointer hover:border-violet-500 has-[:checked]:border-violet-500 has-[:checked]:bg-violet-500/10 has-[:checked]:text-violet-600 transition-colors">
-                                    <input type="checkbox" name="roles[]" value="{{ $role->name }}" class="rounded border-line-strong text-violet-600 focus:ring-violet-500" @checked($user->roles->contains('name', $role->name))>
-                                    {{ $role->name }}
-                                </label>
-                            @endforeach
-                        </div>
-                        <x-input-error :messages="$errors->get('roles')" class="!text-xs" />
-                        <div class="flex items-center gap-2">
-                            <x-primary-button>Save roles</x-primary-button>
-                            <button type="button" @click="editing = false" class="{{ $cancelBtn }}">Cancel</button>
-                        </div>
-                    </form>
+                    @endif
                 </div>
 
-                {{-- Recent activity, in the Audit Log's sentences. --}}
-                <div class="bg-surface border border-line rounded-2xl p-6 shadow-sm">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons['activity'] }}" /></svg>
-                            </span>
-                            <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Recent Activity</div>
-                        </div>
-                        @if (auth()->user()->can('audit.view'))
-                            <a href="{{ route('audit.index', ['user' => $user->id]) }}" class="inline-flex items-center gap-1 text-xs font-semibold text-accent-ink hover:underline">View all <x-nav-icon name="arrow-right" class="w-3 h-3" /></a>
-                        @endif
-                    </div>
-                    @forelse ($recentActivity as $entry)
-                        <div class="flex items-start gap-3 py-2.5 border-b border-line last:border-0">
-                            <span class="w-7 h-7 rounded-lg flex items-center justify-center flex-none {{ $toneChip[$entry['tone']] ?? 'bg-slate-500/10 text-slate-500' }}">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $actionIcon[$entry['icon']] ?? $actionIcon['updated'] }}" /></svg>
-                            </span>
-                            <div class="min-w-0 flex-1">
-                                <div class="text-sm text-ink">
-                                    @if ($entry['link'])
-                                        <a href="{{ $entry['link'] }}" class="hover:text-accent-ink hover:underline">{{ $entry['title'] }}</a>
-                                    @else
-                                        {{ $entry['title'] }}
-                                    @endif
-                                </div>
-                                <div class="text-xs text-ink-faint mt-0.5">{{ $entry['module'] }} · <span title="{{ $entry['when'] }}">{{ $entry['ago'] }}</span></div>
-                            </div>
-                        </div>
+                <div x-show="! editing" class="flex flex-wrap gap-1.5">
+                    @forelse ($user->roles as $role)
+                        <x-role-pill :role="$role" class="!px-2.5 !py-1" />
                     @empty
-                        <div class="flex flex-col items-center text-center py-6">
-                            <span class="w-10 h-10 rounded-full bg-slate-500/10 text-slate-500 flex items-center justify-center mb-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons['activity'] }}" /></svg>
-                            </span>
-                            <p class="text-ink-faint text-sm">No recorded activity yet.</p>
-                        </div>
+                        <span class="text-sm text-ink-faint">No roles: they can sign in but see nothing.</span>
                     @endforelse
                 </div>
-            </div>
+
+                <form x-show="editing" x-cloak method="POST" action="{{ route('users.roles.update', $user) }}" class="space-y-4">
+                    @csrf
+                    @method('PUT')
+                    <div class="grid grid-cols-2 gap-2">
+                        @foreach ($roles as $role)
+                            <label class="flex items-center justify-between gap-2 min-h-12 rounded-xl border-2 border-line px-3 py-2 text-sm font-bold text-ink cursor-pointer has-[:checked]:border-[#0b1e3f] dark:has-[:checked]:border-ink has-[:checked]:bg-surface-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+                                {{ $role->name }}
+                                <input type="checkbox" name="roles[]" value="{{ $role->name }}" class="w-5 h-5 rounded border-line-strong text-[#0b1e3f] focus:ring-accent" @checked($user->roles->contains('name', $role->name))>
+                            </label>
+                        @endforeach
+                    </div>
+                    <x-input-error :messages="$errors->get('roles')" class="!text-xs" />
+                    <div class="flex items-center gap-2">
+                        <x-primary-button>Save roles</x-primary-button>
+                        <button type="button" @click="editing = false" class="{{ $cancelBtn }}">Cancel</button>
+                    </div>
+                </form>
+            </section>
+
+            {{-- Recent activity, in the Audit Log's sentences. --}}
+            <section data-user-activity class="bg-surface border border-line rounded-2xl p-5">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="{{ $cardTitle }}">Recent activity</h3>
+                    @if (auth()->user()->can('audit.view'))
+                        <a href="{{ route('audit.index', ['user' => $user->id]) }}" class="inline-flex items-center gap-1 text-[13px] font-bold text-accent-ink hover:underline">View all in Audit Log <x-nav-icon name="arrow-right" class="w-3 h-3" /></a>
+                    @endif
+                </div>
+                @forelse ($recentActivity as $entry)
+                    <div class="flex items-start gap-3 py-2.5 border-b border-line last:border-0">
+                        <span class="w-7 h-7 rounded-lg flex items-center justify-center flex-none {{ $toneChip[$entry['tone']] ?? 'bg-slate-500/10 text-slate-500' }}">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $actionIcon[$entry['icon']] ?? $actionIcon['updated'] }}" /></svg>
+                        </span>
+                        <div class="min-w-0 flex-1 text-sm text-ink">
+                            @if ($entry['link'])
+                                <a href="{{ $entry['link'] }}" class="hover:text-accent-ink hover:underline">{{ $entry['title'] }}</a>
+                            @else
+                                {{ $entry['title'] }}
+                            @endif
+                            <div class="text-xs text-ink-faint mt-0.5">{{ $entry['module'] }}</div>
+                        </div>
+                        <span class="font-mono text-xs text-ink-muted whitespace-nowrap" title="{{ $entry['when'] }}">{{ $entry['ago'] }}</span>
+                    </div>
+                @empty
+                    <p class="text-ink-faint text-sm py-6 text-center">No recorded activity yet.</p>
+                @endforelse
+            </section>
         </div>
+
 
         {{-- Change password modal (Admins only): the same form as the list. --}}
         @if ($isAdmin)
             <div x-show="pwOpen" x-cloak class="fixed inset-0 z-50 flex items-start sm:items-center justify-center overflow-y-auto p-4" role="dialog" aria-modal="true" aria-labelledby="pw-modal-title">
-                <div x-show="pwOpen" x-transition.opacity class="fixed inset-0 bg-black/40" @click="pwOpen = false"></div>
-                <div x-show="pwOpen" x-transition class="relative w-full max-w-md rounded-2xl border border-line bg-surface shadow-xl overflow-hidden">
-                    <div class="flex items-center justify-between px-6 py-4 bg-amber-500/10 border-b border-line">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center">
+                <div x-show="pwOpen" x-transition.opacity class="fixed inset-0 bg-[#0b1e3f]/50 backdrop-blur-sm" @click="pwOpen = false"></div>
+                <div x-show="pwOpen" x-transition data-password-modal class="relative w-full max-w-md rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
+                    <div class="flex items-center justify-between gap-3 px-5 py-4 bg-[#0b1e3f] text-white">
+                        <div class="flex items-center gap-3">
+                            <span class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center">
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icons['password'] }}" /></svg>
                             </span>
-                            <h3 id="pw-modal-title" class="font-semibold text-ink">{{ $isSelf ? 'Change my password' : 'Change password' }}</h3>
+                            <h3 id="pw-modal-title" class="text-lg font-bold">{{ $isSelf ? 'Change my password' : 'Change password' }}</h3>
                         </div>
-                        <button type="button" @click="pwOpen = false" class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-ink-muted hover:bg-surface-2 hover:text-ink" aria-label="Close">
+                        <button type="button" @click="pwOpen = false" class="w-10 h-10 inline-flex items-center justify-center rounded-xl border border-white/25 text-white hover:bg-white/10" aria-label="Close">
                             <x-nav-icon name="x" class="w-4 h-4" />
                         </button>
                     </div>
-                    <div class="p-6">
+                    <div class="p-5">
                         @include('users._password-form', ['user' => $user, 'prefix' => 'profile_pw', 'cancel' => 'pwOpen = false'])
                     </div>
                 </div>

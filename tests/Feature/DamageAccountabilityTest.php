@@ -140,7 +140,7 @@ class DamageAccountabilityTest extends TestCase
         $response = $this->actingAs($reviewer->fresh())->get(route('damage.show', $damageRecord));
 
         $response->assertOk();
-        $response->assertSee('Review History');
+        $response->assertSee('Review history');
         $response->assertSee('Reporter Rita');
         $response->assertSee('Reviewer Rex');
     }

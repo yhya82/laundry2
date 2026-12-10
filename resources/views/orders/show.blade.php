@@ -1060,16 +1060,18 @@
                 <form method="POST" action="{{ route('damage.store', $order) }}" enctype="multipart/form-data" class="space-y-4">
                     @csrf
 
-                    <div>
-                        <x-input-label for="rd_damage_type_id" value="Damage type" />
-                        <select id="rd_damage_type_id" name="damage_type_id" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent" required>
-                            <option value="">Select a type…</option>
+                    <fieldset>
+                        <legend class="block text-sm font-bold text-ink mb-2">What kind of damage?</legend>
+                        <div data-damage-types class="grid grid-cols-2 sm:grid-cols-3 gap-2">
                             @foreach ($damageTypes as $type)
-                                <option value="{{ $type->id }}" @selected(old('damage_type_id') == $type->id)>{{ $type->name }}</option>
+                                <label class="flex items-center min-h-12 px-3 py-2 rounded-xl border-2 border-line bg-surface text-sm font-bold text-ink cursor-pointer has-[:checked]:border-critical has-[:checked]:bg-critical-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+                                    <input type="radio" name="damage_type_id" value="{{ $type->id }}" class="sr-only" required @checked(old('damage_type_id') == $type->id)>
+                                    {{ $type->name }}
+                                </label>
                             @endforeach
-                        </select>
+                        </div>
                         <x-input-error :messages="$errors->get('damage_type_id')" class="mt-1.5" />
-                    </div>
+                    </fieldset>
 
                     @include('damage._item-fields', ['order' => $order, 'p' => 'rd'])
 

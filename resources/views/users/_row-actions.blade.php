@@ -13,7 +13,7 @@
     // deactivate red, activate green. Tinted at rest, solid on hover.
     $btn = $labelled
         ? 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors'
-        : 'inline-flex w-8 h-8 items-center justify-center rounded-lg transition-colors';
+        : 'inline-flex w-9 h-9 items-center justify-center rounded-lg transition-colors';
     $tones = [
         'edit' => 'bg-sky-500/10 text-sky-600 hover:bg-sky-500 hover:text-white',
         'password' => 'bg-amber-500/10 text-amber-600 hover:bg-amber-500 hover:text-white',

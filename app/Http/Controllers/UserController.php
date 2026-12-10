@@ -25,10 +25,36 @@ use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $users = User::with('roles')->orderBy('name')->paginate(15);
         $roles = Role::with('permissions')->orderBy('name')->get();
+        $roleNames = $roles->pluck('name')->all();
+
+        // Filter tiles: active / inactive / one per role.
+        $tile = $request->get('tile');
+        $tile = in_array($tile, ['active', 'inactive'], true) || in_array($tile, $roleNames, true) ? $tile : null;
+        $search = trim((string) $request->get('q'));
+
+        $users = User::with('roles')
+            ->addSelect(['last_login_at' => LoginEvent::select('created_at')
+                ->whereColumn('user_id', 'users.id')
+                ->where('event', 'login')
+                ->latest()
+                ->limit(1)])
+            ->when($tile === 'active', fn ($q) => $q->where('is_active', true))
+            ->when($tile === 'inactive', fn ($q) => $q->where('is_active', false))
+            ->when($tile && ! in_array($tile, ['active', 'inactive'], true), fn ($q) => $q->role($tile))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.addcslashes($search, '%_\\').'%';
+                $digits = preg_replace('/\D/', '', $search);
+                $q->where(fn ($w) => $w->where('name', 'like', $like)
+                    ->orWhere('email', 'like', $like)
+                    ->when($digits !== '', fn ($p) => $p->orWhere('phone', 'like', '%'.$digits.'%')));
+            })
+            ->orderBy('name')
+            ->paginate(15)
+            ->withQueryString();
+
         $permissionsByModule = Permission::orderBy('name')->get()->groupBy('module');
         // Password changes are Admin-only, even if users.manage is delegated.
         $isAdmin = auth()->user()->hasRole('Admin');
@@ -41,8 +67,9 @@ class UserController extends Controller
             'inactive' => $total - $active,
             'admins' => User::role('Admin')->count(),
         ];
+        $roleCounts = $roles->mapWithKeys(fn ($role) => [$role->name => User::role($role->name)->count()]);
 
-        return view('users.index', compact('users', 'roles', 'permissionsByModule', 'isAdmin', 'stats'));
+        return view('users.index', compact('users', 'roles', 'permissionsByModule', 'isAdmin', 'stats', 'roleCounts', 'tile', 'search'));
     }
 
     public function show(User $user): View
