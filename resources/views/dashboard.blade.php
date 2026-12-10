@@ -14,7 +14,8 @@
         $roleName = auth()->user()->getRoleNames()->first();
         $readyToHandOver = auth()->user()->can('orders.view') ? (int) ($queueCounts['completed'] ?? 0) : null;
     @endphp
-    <section aria-label="Welcome" data-welcome-card class="bg-surface border border-line border-t-4 border-t-accent rounded-2xl px-6 py-5 mb-5 shadow-sm flex flex-wrap items-center gap-5">
+    {{-- Navy top strip, the same colour as the top bar (and the Laundry Queue card's strip). --}}
+    <section aria-label="Welcome" data-welcome-card class="bg-surface border border-line border-t-4 border-t-[#0b1e3f] dark:border-t-accent rounded-2xl px-6 py-5 mb-5 shadow-sm flex flex-wrap items-center gap-5">
         <span class="relative w-14 h-14 rounded-full bg-accent text-white flex items-center justify-center text-xl font-extrabold flex-none shadow-sm">
             {{ Str::upper(Str::substr(auth()->user()->name, 0, 1)) }}
             <span class="absolute right-0 bottom-0 w-3.5 h-3.5 rounded-full bg-success border-[3px] border-surface" aria-hidden="true"></span>
@@ -132,7 +133,7 @@
                             'collection' => ['label' => 'Collected', 'icon' => 'truck', 'tile' => 'bg-surface-2 border border-dashed border-line-strong', 'num' => 'text-ink-muted', 'bar' => ''],
                         ];
                     @endphp
-                    <section aria-labelledby="lq-title" data-laundry-queue class="flex-[1_1_34rem] min-w-0 bg-surface border border-line border-t-4 border-t-accent rounded-2xl p-5 shadow-sm flex flex-col gap-4">
+                    <section aria-labelledby="lq-title" data-laundry-queue class="flex-[1_1_34rem] min-w-0 bg-surface border border-line border-b-4 border-b-[#0b1e3f] dark:border-b-accent rounded-2xl p-5 shadow-sm flex flex-col gap-4">
                         <div class="flex flex-wrap items-center gap-2.5">
                             <span class="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center flex-none">
                                 <x-nav-icon name="clipboard" class="w-4.5 h-4.5" />

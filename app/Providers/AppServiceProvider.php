@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Models\Notification;
+use App\Support\NavItems;
+use App\Support\NotificationPresenter;
 use App\Support\RecordingNotPwnedVerifier;
 use App\Support\SecurityPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -48,18 +50,24 @@ class AppServiceProvider extends ServiceProvider
         // The notification bell (layouts/app): UNREAD only, newest first, and
         // the true unread count for the badge (not just among those loaded).
         View::composer('layouts.app', function ($view) {
-            $userId = auth()->id();
-            $unread = $userId
-                ? Notification::where('user_id', $userId)->where('is_read', false)
+            $user = auth()->user();
+            $unread = $user
+                ? Notification::where('user_id', $user->id)->where('is_read', false)
                 : null;
+
+            $items = $unread ? $unread->latest()->latest('id')->limit(20)->get(['id', 'title', 'body', 'created_at']) : collect();
+            $details = NotificationPresenter::details($items, $user);
 
             $view->with([
                 'bellUnreadCount' => $unread ? (clone $unread)->count() : 0,
-                'bellItems' => $unread
-                    ? $unread->latest()->latest('id')->limit(20)->get(['id', 'title', 'body', 'created_at'])
-                        ->map(fn (Notification $n) => ['id' => $n->id, 'title' => $n->title, 'body' => $n->body, 'is_read' => false, 'time' => $n->created_at->diffForHumans()])
-                        ->values()
-                    : collect(),
+                'bellItems' => $items
+                    ->map(fn (Notification $n) => [
+                        'id' => $n->id, 'title' => $n->title, 'body' => $n->body, 'is_read' => false,
+                        'time' => $n->created_at->diffForHumans(short: true),
+                        'kind' => $details[$n->id]['kind'], 'url' => $details[$n->id]['url'],
+                    ])
+                    ->values(),
+                'navBadges' => $user ? NavItems::badges($user) : [],
             ]);
         });
     }

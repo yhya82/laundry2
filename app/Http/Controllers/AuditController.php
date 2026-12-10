@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
 use App\Models\LoginEvent;
+use App\Models\Order;
 use App\Models\User;
 use App\Support\AuditPresenter;
 use App\Support\Csv;
@@ -43,6 +44,11 @@ class AuditController extends Controller
             ->when($tab === 'security', fn ($c) => $c->only(AuditPresenter::SECURITY_ACTIONS));
         $users = User::orderBy('name')->get(['id', 'name']);
 
+        // Tile counts follow who/when/search, not the tab's own chips.
+        $base = new Request($request->only(['user', 'from', 'to', 'q']));
+        $tabCounts = collect($isAdmin ? ['all', 'data', 'security'] : ['data'])
+            ->mapWithKeys(fn ($t) => [$t => $this->timeline($base, $t, $isAdmin)->count()]);
+
         return view('audit.index', [
             'entries' => $page,
             'tab' => $tab,
@@ -50,7 +56,32 @@ class AuditController extends Controller
             'modules' => $modules,
             'actions' => $actions,
             'users' => $users,
+            'tabCounts' => $tabCounts,
+            'when' => $this->when($request),
         ]);
+    }
+
+    /**
+     * Which "When" button is lit: the from/to pair matches a preset, or it's
+     * a custom range, or there's no date filter at all.
+     */
+    protected function when(Request $request): string
+    {
+        $from = $request->input('from');
+        $to = $request->input('to');
+
+        if (! $from && ! $to) {
+            return 'any';
+        }
+
+        $today = now()->toDateString();
+        foreach (['today' => 0, 'week' => 6, 'month' => 29] as $key => $days) {
+            if ($from === now()->subDays($days)->toDateString() && in_array($to, [null, '', $today], true)) {
+                return $key;
+            }
+        }
+
+        return 'custom';
     }
 
     /**
@@ -185,17 +216,27 @@ class AuditController extends Controller
         $dataIds = $rows->where('source', 'data')->pluck('id');
         $securityIds = $rows->where('source', 'security')->pluck('id');
 
-        $logs = ActivityLog::with('causer')->whereIn('id', $dataIds)->get()->keyBy('id');
-        $events = LoginEvent::with(['user', 'actor'])->whereIn('id', $securityIds)->get()->keyBy('id');
+        $logs = ActivityLog::with('causer.roles')->whereIn('id', $dataIds)->get()->keyBy('id');
+        $events = LoginEvent::with(['user.roles', 'actor.roles'])->whereIn('id', $securityIds)->get()->keyBy('id');
 
         $userNames = User::whereIn('id', $logs->where('subject_type', 'App\Models\User')->pluck('subject_id')->unique())->pluck('name', 'id');
 
-        return $rows->map(function ($row) use ($logs, $events, $userNames) {
+        // Payments and refunds are shown under the order they belong to.
+        $orderIds = $logs->whereIn('subject_type', ['App\Models\Payment', 'App\Models\Refund'])
+            ->map(function (ActivityLog $log) {
+                $props = (array) ($log->properties ?? []);
+
+                return $props['new']['order_id'] ?? $props['old']['order_id'] ?? $props['order_id'] ?? null;
+            })
+            ->filter(fn ($id) => is_numeric($id))->unique();
+        $orderNumbers = $orderIds->isEmpty() ? collect() : Order::whereIn('id', $orderIds)->pluck('order_number', 'id');
+
+        return $rows->map(function ($row) use ($logs, $events, $userNames, $orderNumbers) {
             if ($row->source === 'security') {
                 return ($event = $events->get($row->id)) ? AuditPresenter::security($event) : null;
             }
 
-            return ($log = $logs->get($row->id)) ? AuditPresenter::activity($log, $userNames) : null;
+            return ($log = $logs->get($row->id)) ? AuditPresenter::activity($log, $userNames, $orderNumbers) : null;
         })->filter()->values();
     }
 }

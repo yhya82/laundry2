@@ -163,85 +163,7 @@ parameters:
 			path: app/Services/CustomerBalanceService.php
 
 		-
-			message: '#^Call to function array_key_exists\(\) with ''new'' and array\{\}\|array\{string\} will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Call to function array_key_exists\(\) with ''old'' and array\{\}\|array\{string\} will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Cannot call method diffForHumans\(\) on string\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Cannot call method format\(\) on string\.$#'
-			identifier: method.nonObject
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Left side of && is always true\.$#'
-			identifier: booleanAnd.leftAlwaysTrue
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Offset ''new'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Offset ''old'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Offset ''permission'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Offset ''role'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 4
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Offset ''role_id'' on array\{\}\|array\{string\} on left side of \?\? does not exist\.$#'
-			identifier: nullCoalesce.offset
-			count: 2
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Result of && is always true\.$#'
-			identifier: booleanAnd.alwaysTrue
-			count: 1
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Ternary operator condition is always true\.$#'
-			identifier: ternary.alwaysTrue
-			count: 2
-			path: app/Support/AuditPresenter.php
-
-		-
 			message: '#^Using nullsafe method call on non\-nullable type Carbon\\Carbon\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 2
-			path: app/Support/AuditPresenter.php
-
-		-
-			message: '#^Using nullsafe method call on non\-nullable type string\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 2
 			path: app/Support/AuditPresenter.php
@@ -253,19 +175,8 @@ parameters:
 			path: app/Support/AuditPresenter.php
 
 		-
-			message: '#^Method App\\Support\\NavItems\:\:all\(\) should return list\<array\{label\: string, route\: string, permission\: string\|null, icon\: string, children\?\: list\<array\{label\: string, route\: string, permission\: string\|null\}\>\}\> but returns array\{array\{label\: ''Dashboard'', route\: ''dashboard'', permission\: null, icon\: ''chart''\}, array\{label\: ''Customers'', route\: ''customers\.index'', permission\: ''customers\.view'', icon\: ''people''\}, array\{label\: ''Orders'', route\: ''orders\.index'', permission\: ''orders\.view'', icon\: ''clipboard''\}, array\{label\: ''Collections'', route\: ''collections\.index'', permission\: ''collections\.view'', icon\: ''truck''\}, array\{label\: ''Subscriptions'', route\: ''subscriptions\.index'', permission\: ''subscriptions\.view'', icon\: ''repeat''\}, array\{label\: ''Clothes'', route\: null, permission\: ''catalog\.view'', icon\: ''shirt'', children\: array\{array\{label\: ''Categories'', route\: ''catalog\.categories'', permission\: ''catalog\.view''\}, array\{label\: ''Packages'', route\: ''catalog\.packages'', permission\: ''catalog\.view''\}\}\}, array\{label\: ''Machines'', route\: ''catalog\.machines'', permission\: ''catalog\.view'', icon\: ''washer''\}, array\{label\: ''Payments'', route\: ''payments\.index'', permission\: ''payments\.view'', icon\: ''wallet''\}, \.\.\.\}\.$#'
-			identifier: return.type
-			count: 1
-			path: app/Support/NavItems.php
-
-		-
 			message: '#^Using nullsafe method call on non\-nullable type Illuminate\\Console\\Command\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 2
 			path: database/seeders/AdminUserSeeder.php
 
-		-
-			message: '#^Strict comparison using \=\=\= between string and null will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: routes/web.php

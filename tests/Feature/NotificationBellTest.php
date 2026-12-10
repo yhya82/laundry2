@@ -82,13 +82,20 @@ class NotificationBellTest extends TestCase
         $this->notify($this->admin, 'Mine read', read: true);
         $this->notify(User::factory()->create(), 'Not mine');
 
+        // Opens on Unread; the All tile keeps the full history.
         $this->actingAs($this->admin)->get(route('notifications.index'))
+            ->assertOk()
+            ->assertSee('Mine unread')
+            ->assertDontSee('Mine read')
+            ->assertDontSee('Not mine')
+            ->assertSee('Mark all read');
+
+        $this->actingAs($this->admin)->get(route('notifications.index', ['tile' => 'all']))
             ->assertOk()
             ->assertSee('Mine unread')
             ->assertSee('Mine read')
             ->assertDontSee('Not mine')
-            ->assertSee('1</span> unread', false)
-            ->assertSee('Mark all read');
+            ->assertViewHas('tileCounts', fn ($c) => $c['unread'] === 1 && $c['all'] === 2);
     }
 
     public function test_view_all_is_paginated_and_needs_sign_in(): void

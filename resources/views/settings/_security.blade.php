@@ -172,94 +172,85 @@
     x-on:popstate.window="isSecurityUrl(window.location.href) && window.location.reload()"
 >
 
-    {{-- Header --}}
-    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-red-600 via-red-700 to-red-800 px-6 py-6 sm:px-8 shadow-lg">
-        {{-- Soft decorative glow --}}
-        <div class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-white/10 blur-2xl" aria-hidden="true"></div>
-
-        <div class="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-            <div class="flex items-center gap-4">
-                <span class="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-white text-red-600 shadow-md">{!! $svg($icons['shield'], 'w-7 h-7', '2') !!}</span>
-                <div>
-                    <h2 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Security Center</h2>
-                    <p class="text-sm sm:text-base text-red-100">Security monitoring and management</p>
-                </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2.5">
-                <button type="button" @click="openPolicy()" class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-red-600 shadow-sm transition hover:bg-red-50 hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
-                    {!! $svg($icons['lock'], 'w-[18px] h-[18px]', '2') !!}
-                    Password Policies
-                </button>
-                <button type="button" @click="window.location = @js($secUrl()) + '&sec_tab=' + secTab" class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-red-600 shadow-sm transition hover:bg-red-50 hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
-                    {!! $svg($icons['refresh'], 'w-[18px] h-[18px]', '2') !!}
-                    Refresh
-                </button>
-                <button type="button" @click="secTab = 'activity'; $nextTick(() => $refs.secTabs.scrollIntoView({ behavior: 'smooth', block: 'start' }))" class="relative inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl bg-white text-red-600 shadow-sm transition hover:bg-red-50 hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70" title="{{ $bellTitle }}" aria-label="Security alerts: {{ $bellTitle }}">
-                    {!! $svg($icons['bell'], 'w-5 h-5', '2') !!}
-                    <span class="absolute -right-1 -top-1 h-3 w-3 rounded-full ring-2 ring-white {{ $bellDot }}" aria-hidden="true"></span>
-                </button>
-            </div>
+    {{-- Actions (top-right) --}}
+    <div class="flex flex-wrap items-center justify-between gap-3" data-sec-header>
+        <div>
+            <h2 class="text-xl font-bold text-ink">Security Center</h2>
+            <p class="text-sm text-ink-muted">Security monitoring and management</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" @click="openPolicy()" class="inline-flex h-11 items-center gap-2 rounded-xl bg-[#0b1e3f] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#13294f]">
+                {!! $svg($icons['lock'], 'w-[18px] h-[18px]', '2') !!}
+                Password Policies
+            </button>
+            <button type="button" @click="window.location = @js($secUrl()) + '&sec_tab=' + secTab" class="inline-flex h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm font-bold text-ink hover:bg-surface-2">
+                {!! $svg($icons['refresh'], 'w-[18px] h-[18px]', '2') !!}
+                Refresh
+            </button>
+            <button type="button" @click="secTab = 'activity'; $nextTick(() => $refs.secTabs.scrollIntoView({ behavior: 'smooth', block: 'start' }))" class="relative inline-flex h-11 w-11 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink hover:bg-surface-2" title="{{ $bellTitle }}" aria-label="Security alerts: {{ $bellTitle }}">
+                {!! $svg($icons['bell'], 'w-5 h-5', '2') !!}
+                <span class="absolute -right-1 -top-1 h-3 w-3 rounded-full ring-2 ring-surface {{ $bellDot }}" aria-hidden="true"></span>
+            </button>
         </div>
     </div>
 
-    {{-- Security Score --}}
-    <div class="{{ $card }} p-6 sm:p-8 shadow-sm">
-        <div class="flex flex-col gap-8 md:flex-row md:items-center md:justify-between">
-            <div class="flex-1 min-w-0">
-                <h3 class="text-xl sm:text-2xl font-bold text-ink">Security Score</h3>
-                <p class="text-sm text-ink-muted mt-1">Overall system security health</p>
-
-                <div class="mt-6 flex flex-col gap-6 sm:flex-row sm:items-center">
-                    {{-- Ring gauge --}}
-                    <div class="relative h-36 w-36 flex-none" role="img" aria-label="Security score {{ $score['score'] }} out of 100">
-                        <svg viewBox="0 0 100 100" class="h-full w-full -rotate-90" aria-hidden="true">
-                            <circle cx="50" cy="50" r="42" fill="none" stroke-width="9" class="text-line" stroke="currentColor" />
-                            <circle cx="50" cy="50" r="42" fill="none" stroke-width="9" stroke-linecap="round"
-                                stroke="{{ $tone['stroke'] }}"
-                                stroke-dasharray="{{ $circumference }}"
-                                stroke-dashoffset="{{ $circumference * (1 - $score['score'] / 100) }}"
-                                style="transition: stroke-dashoffset 800ms cubic-bezier(0.23, 1, 0.32, 1)" />
-                        </svg>
-                        <div class="absolute inset-0 flex flex-col items-center justify-center">
-                            <span class="text-4xl font-bold tabular-nums {{ $tone['text'] }}">{{ $score['score'] }}</span>
-                            <span class="text-[11px] text-ink-faint">out of 100</span>
-                        </div>
-                    </div>
-
-                    <dl class="flex-1 min-w-0 space-y-3 text-sm">
-                        @foreach ([
-                            ['Password Strength', $score['password_strength'], $tones[$score['password_tone']]['text']],
-                            ['2FA Status', $score['two_factor'], 'text-ink-muted'],
-                            ['Suspicious Activity', $score['suspicious'], $tones[$score['suspicious_tone']]['text']],
-                        ] as [$name, $value, $class])
-                            <div class="flex items-center justify-between gap-4 border-b border-line pb-2.5 last:border-0 last:pb-0">
-                                <dt class="text-ink-muted">{{ $name }}</dt>
-                                <dd class="font-semibold {{ $class }}">{{ $value }}</dd>
-                            </div>
-                        @endforeach
-                    </dl>
+    {{-- Score + the numbers that need watching --}}
+    <div class="flex flex-wrap gap-3" data-sec-score>
+        <div class="flex flex-[1_1_20rem] flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-[#0b1e3f] px-5 py-4 text-white">
+            <div class="flex w-full items-baseline justify-between gap-3">
+                <span class="text-[13px] font-bold text-[#9fb0cc]">Security Score</span>
+                <span class="text-lg font-extrabold">{{ ['good' => 'Good', 'fair' => 'Fair', 'poor' => 'Needs work'][$score['tone']] }}</span>
+            </div>
+            <div class="relative h-24 w-24 flex-none" role="img" aria-label="Security score {{ $score['score'] }} out of 100">
+                <svg viewBox="0 0 100 100" class="h-full w-full -rotate-90" aria-hidden="true">
+                    <circle cx="50" cy="50" r="42" fill="none" stroke-width="10" stroke="#1e3a5f" />
+                    <circle cx="50" cy="50" r="42" fill="none" stroke-width="10" stroke-linecap="round"
+                        stroke="{{ $tone['stroke'] }}"
+                        stroke-dasharray="{{ $circumference }}"
+                        stroke-dashoffset="{{ $circumference * (1 - $score['score'] / 100) }}"
+                        style="transition: stroke-dashoffset 800ms cubic-bezier(0.23, 1, 0.32, 1)" />
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                    <span class="font-mono text-2xl font-bold tabular-nums">{{ $score['score'] }}</span>
+                    <span class="text-[10px] text-[#9fb0cc]">out of 100</span>
                 </div>
             </div>
-
-            {{-- Lock illustration, coloured by the score --}}
-            <div class="hidden md:flex h-48 w-48 lg:h-56 lg:w-56 flex-none items-center justify-center rounded-full {{ $tone['soft'] }}" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-24 w-24 lg:h-28 lg:w-28 {{ $tone['icon'] }} drop-shadow-sm" fill="currentColor">
-                    <path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 0 0-5.25 5.25v3a3 3 0 0 0-3 3v6.75a3 3 0 0 0 3 3h10.5a3 3 0 0 0 3-3v-6.75a3 3 0 0 0-3-3v-3c0-2.9-2.35-5.25-5.25-5.25Zm3.75 8.25v-3a3.75 3.75 0 1 0-7.5 0v3h7.5Z" clip-rule="evenodd" />
-                    <circle cx="12" cy="15.4" r="1.6" fill="white" />
-                    <rect x="11.25" y="15.6" width="1.5" height="3" rx="0.6" fill="white" />
-                </svg>
+            <div class="min-w-0 flex-1">
+                <dl class="space-y-1 text-[13px] text-[#c7d2e5]">
+                    @foreach ([['Password Strength', $score['password_strength']], ['2FA Status', $score['two_factor']], ['Suspicious Activity', $score['suspicious']]] as [$name, $value])
+                        <div class="flex gap-1.5"><dt>{{ $name }}:</dt><dd class="font-semibold text-white">{{ $value }}</dd></div>
+                    @endforeach
+                </dl>
             </div>
+        </div>
+
+        <div class="grid flex-[2_1_32rem] grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2.5" data-sec-stats>
+            {{-- Each tile jumps to where it can be dealt with; the bar turns red/amber when it needs attention. --}}
+            @foreach ([
+                ['Failed logins today', $overview['failed_today'], 'today', $overview['failed_today'] > 0 ? 'bg-red-500' : 'bg-emerald-500', 'activity'],
+                ['Locked right now', $overview['locked'], 'unlock in People', $overview['locked'] > 0 ? 'bg-red-600' : 'bg-emerald-500', 'people'],
+                ['Signed-in devices', $overview['devices'], 'right now', 'bg-sky-500', 'devices'],
+                ['Temporary passwords', $overview['temporary'], 'must choose their own', $overview['temporary'] > 0 ? 'bg-violet-500' : 'bg-emerald-500', 'people'],
+                ['Expiring in 7 days', $overview['expiring_soon'], 'passwords', $overview['expiring_soon'] > 0 ? 'bg-amber-500' : 'bg-emerald-500', 'people'],
+                ['Expired passwords', $overview['expired'], 'must change at sign-in', $overview['expired'] > 0 ? 'bg-red-500' : 'bg-emerald-500', 'people'],
+            ] as [$title, $value, $sub, $bar, $goTo])
+                <button type="button" @click="secTab = '{{ $goTo }}'" class="flex flex-col gap-1 rounded-2xl border-2 border-line bg-surface px-3.5 py-3 text-left transition hover:border-line-strong">
+                    <span class="h-1.5 w-7 rounded-full {{ $bar }}" aria-hidden="true"></span>
+                    <span class="text-[13px] font-bold text-ink-muted">{{ $title }}</span>
+                    <span class="font-mono text-2xl font-bold tabular-nums text-ink">{{ $value }}</span>
+                    <span class="text-xs text-ink-faint">{{ $sub }}</span>
+                </button>
+            @endforeach
         </div>
     </div>
 
     {{-- Tabs --}}
     <div x-ref="secTabs" class="scroll-mt-4">
-        <div class="flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5 shadow-sm" role="tablist">
+        <div class="flex flex-wrap gap-1.5 rounded-2xl border border-line bg-surface p-1.5" role="tablist" aria-label="Security sections">
             @foreach ($tabs as $key => [$text, $path, $badge])
                 <button type="button" role="tab" @click="secTab = '{{ $key }}'" :aria-selected="secTab === '{{ $key }}'"
-                    class="inline-flex flex-none items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors"
-                    :class="secTab === '{{ $key }}' ? 'bg-red-600 text-white shadow-sm' : 'text-ink-muted hover:bg-surface-2 hover:text-ink'">
+                    class="inline-flex h-11 flex-none items-center gap-2 rounded-xl px-4 text-sm font-bold whitespace-nowrap transition-colors"
+                    :class="secTab === '{{ $key }}' ? 'bg-[#0b1e3f] text-white' : 'text-ink-muted hover:bg-surface-2 hover:text-ink'">
                     {!! $svg($path, 'w-[18px] h-[18px]') !!}
                     {{ $text }}
                     @if ($badge)
@@ -273,41 +264,23 @@
 
     {{-- ============ Overview ============ --}}
     <div x-show="secTab === 'overview'" x-cloak class="space-y-6">
-        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-            {{-- Each card has its own icon colour; the number turns red/amber when it needs attention. --}}
-            @foreach ([
-                ['Failed logins today', $overview['failed_today'], $overview['failed_today'] > 0 ? 'poor' : null, $icons['threats'], 'activity', 'bg-red-500/10 text-red-500'],
-                ['Locked right now', $overview['locked'], $overview['locked'] > 0 ? 'poor' : null, $icons['lock'], 'activity', 'bg-orange-500/10 text-orange-500'],
-                ['Signed-in devices', $overview['devices'], null, $icons['devices'], 'devices', 'bg-sky-500/10 text-sky-500'],
-                ['Temporary passwords', $overview['temporary'], null, $icons['key'], null, 'bg-violet-500/10 text-violet-500'],
-                ['Expiring in 7 days', $overview['expiring_soon'], $overview['expiring_soon'] > 0 ? 'fair' : null, $icons['clock'], null, 'bg-amber-500/10 text-amber-500'],
-                ['Expired passwords', $overview['expired'], $overview['expired'] > 0 ? 'poor' : null, $icons['user'], null, 'bg-pink-500/10 text-pink-500'],
-            ] as [$title, $value, $alert, $path, $goTo, $iconTone])
-                <{{ $goTo ? 'button type=button' : 'div' }} @if ($goTo) @click="secTab = '{{ $goTo }}'" @endif class="{{ $card }} p-4 text-left shadow-sm {{ $goTo ? 'transition hover:-translate-y-0.5 hover:shadow-md hover:border-line-strong' : '' }}">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-xl {{ $iconTone }}">{!! $svg($path, 'w-5 h-5', '2') !!}</span>
-                    <div class="mt-3 text-2xl font-bold tabular-nums {{ $alert ? $tones[$alert]['text'] : 'text-ink' }}">{{ $value }}</div>
-                    <div class="text-xs text-ink-muted">{{ $title }}</div>
-                </{{ $goTo ? 'button' : 'div' }}>
-            @endforeach
-        </div>
-
-        <div class="{{ $card }} p-6 shadow-sm">
-            <div class="flex items-center gap-2.5 mb-4">
-                <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500">{!! $svg($icons['bulb'], 'w-5 h-5') !!}</span>
-                <div>
-                    <h3 class="font-semibold text-ink">Improve your score</h3>
-                    <p class="text-xs text-ink-muted">Each of these adds points to the Security Score.</p>
-                </div>
-            </div>
-            <ul class="grid grid-cols-1 md:grid-cols-2 gap-2">
-                @foreach ($score['tips'] as $tip)
-                    <li class="flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-ink">
-                        <span class="mt-0.5 flex-none text-red-500">{!! $svg('M8.25 4.5l7.5 7.5-7.5 7.5', 'w-4 h-4', '2.5') !!}</span>
-                        {{ $tip }}
+        <div class="{{ $card }} p-5 shadow-sm">
+            <h3 class="text-[17px] font-bold text-ink">Improve your score</h3>
+            <p class="mb-3 text-xs text-ink-muted">Each of these adds points to the Security Score.</p>
+            <ul class="space-y-2">
+                @forelse ($score['tips'] as $tip)
+                    <li class="flex items-center gap-3 rounded-2xl border border-line px-4 py-3 text-sm font-semibold text-ink">
+                        <span class="flex h-7 w-7 flex-none items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">{!! $svg($icons['bulb'], 'w-4 h-4', '2') !!}</span>
+                        <span class="min-w-0 flex-1">{{ $tip }}</span>
                     </li>
-                @endforeach
+                @empty
+                    <li class="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                        <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-emerald-600 text-white">{!! $svg('m4.5 12.75 6 6 9-13.5', 'w-4 h-4', '3') !!}</span>
+                        Nothing left to fix.
+                    </li>
+                @endforelse
             </ul>
-            <button type="button" @click="openPolicy()" class="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">
+            <button type="button" @click="openPolicy()" class="mt-4 inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#0b1e3f] px-4 text-sm font-bold text-white hover:bg-[#13294f]">
                 {!! $svg($icons['lock'], 'w-4 h-4', '2') !!}
                 {{ $policySaved ? 'Edit password policy' : 'Create password policy' }}
             </button>
@@ -333,7 +306,7 @@
                     {{ $policySaved ? 'Start from a preset' : 'Create policy' }}
                 </button>
                 @if ($policySaved)
-                    <button type="button" @click="openPolicy()" class="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-red-700">
+                    <button type="button" @click="openPolicy()" class="inline-flex items-center gap-1.5 h-11 rounded-xl bg-[#0b1e3f] px-4 text-sm font-bold text-white shadow-sm hover:bg-[#13294f]">
                         {!! $svg('m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10', 'w-4 h-4', '2') !!}
                         Edit policy
                     </button>
@@ -419,7 +392,7 @@
                 ['', 'Everyone', $peopleCounts['online'] + $peopleCounts['idle'] + $peopleCounts['signed_out'], 'bg-sky-500/10 text-sky-600', 'All staff accounts'],
             ] as [$value, $title, $count, $tone, $sub])
                 <a href="{{ $secUrl(['sec_tab' => 'people', 'people_status' => $value ?: null]) }}"
-                   class="{{ $card }} flex items-center gap-3 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md {{ request('people_status', '') === $value ? 'ring-2 ring-red-500' : '' }}">
+                   class="{{ $card }} flex items-center gap-3 p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md {{ request('people_status', '') === $value ? 'ring-2 ring-[#0b1e3f] dark:ring-accent' : '' }}">
                     <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl {{ $tone }}">{!! $svg($peopleIcon, 'w-5 h-5', '1.9') !!}</span>
                     <span class="min-w-0">
                         <span class="block text-2xl font-bold tabular-nums text-ink">{{ $count }}</span>
@@ -443,7 +416,7 @@
                         <input type="hidden" name="people_status" value="{{ request('people_status') }}">
                     @endif
                     <input type="search" name="people_q" value="{{ request('people_q') }}" placeholder="Search name or email" class="bg-surface border-line-strong rounded-lg shadow-sm text-sm">
-                    <button type="submit" class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">Search</button>
+                    <button type="submit" class="rounded-xl bg-[#0b1e3f] px-4 py-2 text-sm font-bold text-white hover:bg-[#13294f]">Search</button>
                 </form>
             </div>
 
@@ -558,10 +531,10 @@
                 </select>
             </div>
             <label class="flex items-center gap-2 text-sm text-ink pb-2">
-                <input type="checkbox" name="sess_recent" value="1" class="rounded border-line-strong text-red-600 focus:ring-red-500" @checked(request()->boolean('sess_recent'))>
+                <input type="checkbox" name="sess_recent" value="1" class="rounded border-line-strong text-accent focus:ring-accent" @checked(request()->boolean('sess_recent'))>
                 Active in the last 15 minutes
             </label>
-            <button type="submit" class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">Filter</button>
+            <button type="submit" class="rounded-xl bg-[#0b1e3f] px-4 py-2 text-sm font-bold text-white hover:bg-[#13294f]">Filter</button>
         </form>
 
         <div class="overflow-x-auto">
@@ -634,10 +607,10 @@
             <p class="text-xs text-ink-muted mt-0.5">Every failed attempt is kept with the email typed, IP address and time. Passwords are never stored.</p>
         </div>
 
-        <div class="flex gap-1 overflow-x-auto px-5 pt-3 border-b border-line">
+        <div class="flex flex-wrap gap-1.5 px-5 py-3 border-b border-line">
             @foreach ($eventTabs as $key => $text)
                 <a href="{{ $secUrl(['sec_tab' => 'activity', 'ev_event' => $key]) }}"
-                   class="px-3 py-2 text-sm font-semibold whitespace-nowrap border-b-2 {{ $eventFilter === $key ? 'text-red-600 border-red-600' : 'text-ink-faint border-transparent hover:text-ink' }}">{{ $text }}</a>
+                   class="inline-flex h-9 items-center rounded-full border-2 px-3 text-[13px] font-bold whitespace-nowrap {{ $eventFilter === $key ? 'border-[#0b1e3f] bg-[#0b1e3f] text-white' : 'border-line bg-surface text-ink hover:border-line-strong' }}">{{ $text }}</a>
             @endforeach
         </div>
 
@@ -671,7 +644,7 @@
                 <input id="ev_to" name="ev_to" type="date" value="{{ request('ev_to') }}" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm">
             </div>
             <div class="col-span-2 md:col-span-6 flex gap-2">
-                <button type="submit" class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">Filter</button>
+                <button type="submit" class="rounded-xl bg-[#0b1e3f] px-4 py-2 text-sm font-bold text-white hover:bg-[#13294f]">Filter</button>
                 <a href="{{ $secUrl(['sec_tab' => 'activity', 'ev_event' => $eventFilter]) }}" class="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink-muted hover:text-ink">Clear</a>
             </div>
         </form>
@@ -779,13 +752,13 @@
             class="absolute inset-y-0 right-0 flex w-full sm:w-[34rem] flex-col bg-surface border-l border-line shadow-2xl">
 
             {{-- Panel header --}}
-            <div class="flex items-center justify-between gap-3 bg-gradient-to-r from-red-600 to-red-800 px-5 py-4">
+            <div class="flex items-center justify-between gap-3 bg-[#0b1e3f] px-5 py-4">
                 <div class="flex items-center gap-3 min-w-0">
                     <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-white text-red-600">{!! $svg($icons['lock'], 'w-5 h-5', '2') !!}</span>
                     <div class="min-w-0">
                         <h3 id="policy-panel-title" class="font-semibold text-white truncate"
                             x-text="creating ? (mode === 'pick' ? 'Create a password policy' : (chosenPreset ? 'New policy from ' + presets[chosenPreset].name : 'New policy')) : 'Edit password policy'"></h3>
-                        <p class="text-xs text-red-100"
+                        <p class="text-xs text-[#c7d2e5]"
                             x-text="mode === 'pick' ? 'Start from a preset, then adjust anything before saving.' : 'Applies to everyone. Changes take effect the next time a password is set.'"></p>
                     </div>
                 </div>
@@ -854,7 +827,7 @@
                         </div>
                         <div>
                             <x-input-label for="pp_min_length" value="Minimum length" />
-                            <input id="pp_min_length" name="password_min_length" type="number" min="8" max="32" x-model.number="form.password_min_length" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-red-500 focus:ring-red-500">
+                            <input id="pp_min_length" name="password_min_length" type="number" min="8" max="32" x-model.number="form.password_min_length" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
                             <p class="text-xs text-ink-faint mt-1">8 to 32 characters.</p>
                             <x-input-error :messages="$errors->get('password_min_length')" class="mt-1.5" />
                         </div>
@@ -865,8 +838,8 @@
                                 'password_require_symbols' => 'At least one symbol',
                                 'password_block_breached' => 'Block breached passwords',
                             ] as $field => $text)
-                                <label class="flex items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm text-ink cursor-pointer has-[:checked]:border-red-500 has-[:checked]:bg-red-500/5 transition-colors">
-                                    <input type="checkbox" name="{{ $field }}" value="1" x-model="form.{{ $field }}" class="rounded border-line-strong text-red-600 focus:ring-red-500">
+                                <label class="flex items-center gap-2 rounded-xl border border-line px-3 py-2.5 text-sm text-ink cursor-pointer has-[:checked]:border-[#0b1e3f] has-[:checked]:bg-accent-soft transition-colors">
+                                    <input type="checkbox" name="{{ $field }}" value="1" x-model="form.{{ $field }}" class="rounded border-line-strong text-accent focus:ring-accent">
                                     {{ $text }}
                                 </label>
                             @endforeach
@@ -882,13 +855,13 @@
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <x-input-label for="pp_expiry" value="Expire after (days)" />
-                                <input id="pp_expiry" name="password_expiry_days" type="number" min="0" max="365" x-model.number="form.password_expiry_days" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-red-500 focus:ring-red-500">
+                                <input id="pp_expiry" name="password_expiry_days" type="number" min="0" max="365" x-model.number="form.password_expiry_days" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
                                 <p class="text-xs text-ink-faint mt-1">0 = never.</p>
                                 <x-input-error :messages="$errors->get('password_expiry_days')" class="mt-1.5" />
                             </div>
                             <div>
                                 <x-input-label for="pp_history" value="Block last (passwords)" />
-                                <input id="pp_history" name="password_history" type="number" min="0" max="12" x-model.number="form.password_history" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-red-500 focus:ring-red-500">
+                                <input id="pp_history" name="password_history" type="number" min="0" max="12" x-model.number="form.password_history" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
                                 <p class="text-xs text-ink-faint mt-1">0 = off.</p>
                                 <x-input-error :messages="$errors->get('password_history')" class="mt-1.5" />
                             </div>
@@ -903,17 +876,17 @@
                         <div class="grid grid-cols-3 gap-3">
                             <div>
                                 <x-input-label for="pp_attempts" value="Failed attempts" />
-                                <input id="pp_attempts" name="lockout_attempts" type="number" min="3" max="20" x-model.number="form.lockout_attempts" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-red-500 focus:ring-red-500">
+                                <input id="pp_attempts" name="lockout_attempts" type="number" min="3" max="20" x-model.number="form.lockout_attempts" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
                                 <x-input-error :messages="$errors->get('lockout_attempts')" class="mt-1.5" />
                             </div>
                             <div>
                                 <x-input-label for="pp_lock" value="Lock (min)" />
-                                <input id="pp_lock" name="lockout_minutes" type="number" min="1" max="1440" x-model.number="form.lockout_minutes" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-red-500 focus:ring-red-500">
+                                <input id="pp_lock" name="lockout_minutes" type="number" min="1" max="1440" x-model.number="form.lockout_minutes" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
                                 <x-input-error :messages="$errors->get('lockout_minutes')" class="mt-1.5" />
                             </div>
                             <div>
                                 <x-input-label for="pp_idle" value="Idle (min)" />
-                                <input id="pp_idle" name="idle_timeout_minutes" type="number" min="5" max="1440" x-model.number="form.idle_timeout_minutes" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-red-500 focus:ring-red-500">
+                                <input id="pp_idle" name="idle_timeout_minutes" type="number" min="5" max="1440" x-model.number="form.idle_timeout_minutes" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
                                 <x-input-error :messages="$errors->get('idle_timeout_minutes')" class="mt-1.5" />
                             </div>
                         </div>
@@ -924,7 +897,7 @@
                 {{-- Pinned footer --}}
                 <div class="flex flex-none items-center justify-end gap-2 border-t border-line bg-surface px-5 py-3.5">
                     <button type="button" @click="policyOpen = false" class="inline-flex items-center rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-sm font-medium text-ink-muted shadow-sm hover:bg-surface-2 hover:text-ink">Cancel</button>
-                    <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-700">
+                    <button type="submit" class="inline-flex items-center gap-1.5 h-11 rounded-xl bg-[#0b1e3f] px-5 text-sm font-bold text-white shadow-sm hover:bg-[#13294f]">
                         {!! $svg('M4.5 12.75l6 6 9-13.5', 'w-4 h-4', '2.5') !!}
                         <span x-text="creating ? 'Create policy' : 'Save changes'">Save changes</span>
                     </button>

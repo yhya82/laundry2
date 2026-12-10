@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Backup;
 use App\Models\LoginEvent;
 use App\Models\Setting;
 use App\Models\User;
@@ -29,7 +30,11 @@ class SettingsController extends Controller
         // anyone else with settings.manage.
         $security = $request->user()->hasRole('Admin') ? $this->securityData($request) : null;
 
-        return view('settings.index', compact('settings', 'security'));
+        // For the Backup section's status strip and the side menu.
+        $lastBackup = Backup::latest('created_at')->latest('id')->first();
+        $backupsKept = Backup::where('status', 'completed')->count();
+
+        return view('settings.index', compact('settings', 'security', 'lastBackup', 'backupsKept'));
     }
 
     /**

@@ -269,7 +269,7 @@ new class extends Component
 @php
     $initials = fn (string $name) => Str::upper(collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn ($p) => Str::substr($p, 0, 1))->implode(''));
 @endphp
-<section @if ($forCustomer) data-profile-collect class="contents" @elseif ($bare) data-list-collect class="contents" @else aria-labelledby="ob-title" data-outstanding-card class="bg-surface border border-line border-t-4 border-t-critical rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3 h-full" @endif>
+<section @if ($forCustomer) data-profile-collect class="contents" @elseif ($bare) data-list-collect class="contents" @else aria-labelledby="ob-title" data-outstanding-card class="bg-surface border border-line border-b-4 border-b-critical rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-3 h-full" @endif>
     @unless ($forCustomer || $bare)
     <div class="flex items-center gap-2.5">
         <span class="w-9 h-9 rounded-xl bg-critical-soft text-critical flex items-center justify-center flex-none">

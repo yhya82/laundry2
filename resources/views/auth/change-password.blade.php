@@ -1,4 +1,5 @@
 <x-guest-layout>
+    <x-slot name="subtitle">New password needed</x-slot>
     {{-- Where EnforcePasswordPolicy sends a temporary, expired, or below-policy password. --}}
     <div class="mb-5">
         <h1 class="text-base font-semibold text-ink">Choose a new password</h1>

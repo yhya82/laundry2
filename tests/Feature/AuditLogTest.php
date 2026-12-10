@@ -131,8 +131,10 @@ class AuditLogTest extends TestCase
         $this->actingAs($this->admin)->get(route('audit.index'))
             ->assertOk()
             ->assertSee('Audit Log')
-            ->assertSee('Updated order '.$order->order_number.': Received → Wash')
-            ->assertSee('Created order '.$order->order_number);
+            ->assertSee('Moved the order to Wash')
+            ->assertSee('Received')
+            ->assertSee($order->order_number)
+            ->assertSee('Added a new order');
     }
 
     public function test_admins_see_security_events_in_the_same_timeline(): void
@@ -142,16 +144,16 @@ class AuditLogTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('audit.index'))
             ->assertSee('Failed login for intruder@example.com')
-            ->assertSee('Created order')
+            ->assertSee('Added a new order')
             ->assertSee('Security');
 
         $this->get(route('audit.index', ['tab' => 'security']))
             ->assertSee('Failed login for intruder@example.com')
-            ->assertDontSee('Created order');
+            ->assertDontSee('Added a new order');
 
         $this->get(route('audit.index', ['tab' => 'data']))
             ->assertDontSee('Failed login for intruder@example.com')
-            ->assertSee('Created order');
+            ->assertSee('Added a new order');
     }
 
     public function test_non_admins_with_audit_access_never_see_security_events(): void
@@ -166,7 +168,7 @@ class AuditLogTest extends TestCase
                 ->assertDontSee('intruder@example.com');
         }
 
-        $this->get(route('audit.index'))->assertSee('Created order')->assertDontSee('Open in Security Center');
+        $this->get(route('audit.index'))->assertSee('Added a new order')->assertDontSee('Open in Security Center');
 
         $csv = $this->get(route('audit.export', ['tab' => 'security']))->streamedContent();
         $this->assertStringNotContainsString('intruder@example.com', $csv);
@@ -181,7 +183,7 @@ class AuditLogTest extends TestCase
         $this->actingAs($this->admin);
 
         $this->get(route('audit.index', ['module' => 'Orders']))
-            ->assertSee('Created order '.$order->order_number)
+            ->assertSee('Added a new order')
             ->assertDontSee('Duvet Clean')
             ->assertDontSee('intruder@example.com');
 
@@ -191,7 +193,7 @@ class AuditLogTest extends TestCase
 
         $this->get(route('audit.index', ['action' => 'failed']))
             ->assertSee('intruder@example.com')
-            ->assertDontSee('Created order');
+            ->assertDontSee('Added a new order');
     }
 
     public function test_older_after_only_rows_still_display(): void
@@ -204,7 +206,7 @@ class AuditLogTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('audit.index'))
             ->assertOk()
-            ->assertSee('Updated order #999');
+            ->assertSee('Order #999');
     }
 
     public function test_export_downloads_the_filtered_timeline_as_csv(): void

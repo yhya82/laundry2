@@ -64,10 +64,18 @@ class AuditPresenter
 
     protected const FLAG_FIELDS = ['is_active', 'must_change_password', 'clothes_allowed'];
 
+    /** Record type => the everyday word for it in a sentence. */
+    protected const NOUNS = [
+        'DamageRecord' => 'damage report', 'DamageResolution' => 'damage payout', 'SubscriptionCycle' => 'subscription cycle',
+        'LaundryPackage' => 'laundry package', 'SubscriptionPackage' => 'subscription package', 'ClothingItem' => 'clothing item',
+        'ClothesCategory' => 'clothes category', 'WashingMachine' => 'washing machine', 'Role' => 'role', 'Setting' => 'setting',
+    ];
+
     /**
      * @param  Collection<int, string>  $userNames  id => name, for subjects that are users
+     * @param  Collection<int, string>|null  $orderNumbers  order id => order number, for payments
      */
-    public static function activity(ActivityLog $log, Collection $userNames): array
+    public static function activity(ActivityLog $log, Collection $userNames, ?Collection $orderNumbers = null): array
     {
         $type = (string) $log->subject_type;
         [$module, $moduleIcon, $route] = self::moduleFor($type);
@@ -92,6 +100,17 @@ class AuditPresenter
         };
 
         $changes = $isAccess ? [] : self::changes($action, $old, $new, $legacy);
+        $values = $new ?: (array) $old;
+        $basename = class_basename($type);
+
+        // A setting's value change reads as the setting itself ("Max discount percent: 10 → 15").
+        if ($basename === 'Setting' && isset($values['key'])) {
+            $label = self::settingLabel((string) $values['key']);
+            $changes = array_values(array_filter(array_map(
+                fn ($c) => $c['field'] === 'Setting' ? null : ($c['field'] === 'Value' ? ['field' => $label] + $c : $c),
+                $changes
+            )));
+        }
 
         // Status changes say so in the sentence itself.
         $status = collect($changes)->firstWhere('field', 'Status');
@@ -99,9 +118,30 @@ class AuditPresenter
             $title .= ': '.$status['before'].' → '.$status['after'];
         }
 
+        $noun = self::NOUNS[$basename] ?? strtolower(Str::headline($basename));
+        $what = match (true) {
+            $isAccess => $title,
+            $action === 'created' => 'Added a new '.$noun,
+            $action === 'deleted' => 'Deleted the '.$noun,
+            $status !== null && $status['after'] !== null => 'Moved the '.$noun.' to '.$status['after'],
+            default => 'Edited the '.$noun,
+        };
+
+        [$place, $placeLink, $part] = self::where($type, $log->subject_id, $values, $userNames, $orderNumbers ?? collect(), $action === 'deleted');
+
         $tone = ['created' => 'emerald', 'updated' => 'sky', 'deleted' => 'red', 'access' => 'violet'][$action];
 
         return [
+            'what' => $what,
+            'place' => $place,
+            'place_link' => $placeLink,
+            'place_mono' => self::looksLikeCode($place),
+            'part' => $part,
+            'who_id' => $log->causer_id ?? 0,
+            'role' => $log->causer ? ($log->causer->roles->pluck('name')->implode(', ') ?: 'No role') : 'Automatic',
+            'date' => $log->created_at?->format('Y-m-d'),
+            'time' => $log->created_at?->format('H:i'),
+            'ip' => null,
             'key' => 'data-'.$log->id,
             'source' => 'data',
             'module' => $module,
@@ -139,7 +179,24 @@ class AuditPresenter
             default => [Str::headline($event->event), 'slate', 'shield'],
         };
 
+        $when = $event->created_at?->format('Y-m-d H:i:s');
+        $byAdmin = in_array($event->event, ['password_reset_by_admin', 'sessions_revoked'], true);
+        $doer = $event->actor ?? $event->user;
+        $place = $byAdmin
+            ? ($event->user_id ? $person : 'Every other device')
+            : ($event->event === 'logout' ? 'Signed out' : 'Sign-in page');
+
         return [
+            'what' => $title,
+            'place' => $place,
+            'place_link' => $byAdmin && $event->user && Route::has('users.show') ? route('users.show', $event->user) : null,
+            'place_mono' => false,
+            'part' => $agent['browser'].' on '.$agent['os'],
+            'who_id' => $event->actor_id ?? $event->user_id ?? 0,
+            'role' => $doer ? ($doer->roles->pluck('name')->implode(', ') ?: 'No role') : 'Not signed in',
+            'date' => substr($when, 0, 10),
+            'time' => substr($when, 11, 5),
+            'ip' => $event->ip_address,
             'key' => 'security-'.$event->id,
             'source' => 'security',
             'module' => 'Security',
@@ -149,7 +206,7 @@ class AuditPresenter
             'icon' => $icon,
             'title' => $title,
             'who' => $event->actor?->name ?? $event->user?->name ?? ($event->email ? $event->email : 'Unknown'),
-            'when' => $event->created_at?->format('Y-m-d H:i:s'),
+            'when' => $when,
             'ago' => $event->created_at?->diffForHumans(),
             'link' => route('settings.index', array_filter(['tab' => 'security', 'sec_tab' => 'activity', 'ev_event' => 'all', 'ev_ip' => $event->ip_address])),
             'link_label' => 'Open in Security Center',
@@ -179,6 +236,46 @@ class AuditPresenter
         return ['Other', 'other', null];
     }
 
+    /**
+     * Where in the shop a change happened: the record people know it by, a
+     * link to it (when it still exists), and the record's type + number.
+     *
+     * @return array{0: string, 1: ?string, 2: string}
+     */
+    protected static function where(string $type, ?int $id, array $values, Collection $userNames, Collection $orderNumbers, bool $gone): array
+    {
+        $basename = class_basename($type);
+        $ref = self::shortType($type).($id ? ' #'.$id : '');
+        $link = fn (string $route, mixed $param) => ! $gone && $param && Route::has($route) ? route($route, $param) : null;
+        $orderId = isset($values['order_id']) && is_numeric($values['order_id']) ? (int) $values['order_id'] : null;
+
+        return match ($basename) {
+            'Order' => [$values['order_number'] ?? $ref, $link('orders.show', $id), $ref],
+            'Customer' => [$values['full_name'] ?? $ref, $link('customers.show', $id), $ref],
+            'User' => [$values['name'] ?? $userNames->get($id) ?? $ref, $link('users.show', $id), $ref],
+            'Subscription' => [$ref, $link('subscriptions.show', $id), 'Subscription'],
+            'DamageRecord' => ['Damage #'.$id, $link('damage.show', $id), Str::limit((string) ($values['item_description'] ?? 'Damage report'), 40)],
+            'Payment', 'Refund' => $orderId
+                ? [$orderNumbers->get($orderId) ?? 'Order #'.$orderId, $link('orders.show', $orderId), $ref]
+                : [$ref, null, $basename === 'Refund' ? 'Refund' : 'Payment'],
+            'Expense' => [Str::limit((string) ($values['description'] ?? $ref), 40), null, $ref],
+            'Setting' => [self::settingLabel((string) ($values['key'] ?? $ref)), Route::has('settings.index') ? route('settings.index') : null, 'Settings'],
+            'Role' => ['Role '.($values['name'] ?? '#'.$id), Route::has('users.index') ? route('users.index').'#permissions' : null, 'Users & roles'],
+            default => [isset($values['name']) ? (string) $values['name'] : $ref, null, $ref],
+        };
+    }
+
+    /** "order.max_discount_percent" → "Max discount percent". */
+    public static function settingLabel(string $key): string
+    {
+        return ucfirst(strtolower(Str::headline(Str::afterLast($key, '.'))));
+    }
+
+    protected static function looksLikeCode(string $value): bool
+    {
+        return (bool) preg_match('/^[A-Z]{2,}-[\d-]+$|#\d+$/', $value);
+    }
+
     protected static function linkable(string $type, string $route): bool
     {
         return Route::has($route);
@@ -197,7 +294,7 @@ class AuditPresenter
             'Order' => 'order '.($values['order_number'] ?? $ref),
             'Customer' => 'customer '.($values['full_name'] ?? $ref),
             'User' => 'user '.($values['name'] ?? $userNames->get($id) ?? $ref),
-            'Setting' => 'setting '.($values['key'] ?? $ref),
+            'Setting' => 'setting '.(isset($values['key']) ? '"'.self::settingLabel((string) $values['key']).'"' : $ref),
             'Payment' => 'payment '.(isset($values['amount']) ? 'of '.self::money($values['amount']) : $ref),
             'Refund' => 'refund '.(isset($values['amount']) ? 'of '.self::money($values['amount']) : $ref),
             'Expense' => 'expense '.($values['description'] ?? $ref),

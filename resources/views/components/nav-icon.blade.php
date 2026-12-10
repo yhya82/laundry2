@@ -181,6 +181,19 @@
             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
             @break
 
+        @case('lock')
+            <rect x="5" y="11" width="14" height="10" rx="2"/>
+            <path d="M8 11V8a4 4 0 018 0v3"/>
+            @break
+
+        @case('bell')
+            <path d="M6 8a6 6 0 1112 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/>
+            @break
+
+        @case('logout')
+            <path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l5-5-5-5M15 12H3"/>
+            @break
+
         @default
             <circle cx="12" cy="12" r="8"/>
     @endswitch

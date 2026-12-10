@@ -47,10 +47,41 @@
             'slate' => 'bg-slate-500/10 text-slate-500',
         ];
         $svg = fn (string $path, string $class = 'w-5 h-5', string $width = '1.8') => '<svg xmlns="http://www.w3.org/2000/svg" class="'.$class.'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="'.$width.'" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="'.$path.'" /></svg>';
-        $tabs = $isAdmin
-            ? ['all' => ['All activity', $icons['all']], 'data' => ['Data changes', $icons['data']], 'security' => ['Security', $icons['shield']]]
-            : ['data' => ['Data changes', $icons['data']]];
+        $avatarTones = ['bg-sky-500/15 text-sky-600', 'bg-violet-500/15 text-violet-600', 'bg-emerald-500/15 text-emerald-600', 'bg-amber-500/15 text-amber-600', 'bg-rose-500/15 text-rose-600', 'bg-teal-500/15 text-teal-600', 'bg-indigo-500/15 text-indigo-600', 'bg-orange-500/15 text-orange-600'];
+        $avatar = function (array $e) use ($avatarTones) {
+            $words = preg_split('/\s+/', trim($e['who'])) ?: [''];
+            $initials = $e['who_id'] ? \Illuminate\Support\Str::upper(mb_substr($words[0], 0, 1).(count($words) > 1 ? mb_substr(end($words), 0, 1) : '')) : '?';
+            $tone = $e['who_id'] ? $avatarTones[$e['who_id'] % count($avatarTones)] : 'bg-slate-500/15 text-slate-500';
+
+            return [$initials, $tone];
+        };
+        $tiles = [
+            'all' => ['All activity', 'Data and security together', $icons['all'], 'bg-[#0b1e3f] text-white'],
+            'data' => ['Data changes', 'Orders, money, customers…', $icons['data'], 'bg-sky-500/10 text-sky-600'],
+            'security' => ['Security', 'Sign-ins and lockouts · Admins only', $icons['shield'], 'bg-violet-500/10 text-violet-600'],
+        ];
+        $keep = fn (array $extra) => route('audit.index', array_filter([...request()->only(['tab', 'module', 'action', 'user', 'from', 'to', 'q']), ...$extra], fn ($v) => $v !== null && $v !== ''));
+        $today = now()->toDateString();
+        $whens = [
+            'any' => ['Any time', $keep(['from' => null, 'to' => null])],
+            'today' => ['Today', $keep(['from' => $today, 'to' => null])],
+            'week' => ['7 days', $keep(['from' => now()->subDays(6)->toDateString(), 'to' => null])],
+            'month' => ['30 days', $keep(['from' => now()->subDays(29)->toDateString(), 'to' => null])],
+        ];
+        $dots = ['created' => 'bg-emerald-500', 'updated' => 'bg-sky-500', 'deleted' => 'bg-red-500', 'access' => 'bg-violet-500', 'signed_in' => 'bg-emerald-500', 'signed_out' => 'bg-slate-400', 'failed' => 'bg-red-500', 'lockout' => 'bg-red-500', 'admin' => 'bg-violet-500'];
+        $chipOn = 'border-[#0b1e3f] bg-[#0b1e3f] text-white';
+        $chipOff = 'border-line bg-surface text-ink hover:border-line-strong';
+        $whereChips = $tab === 'security' ? [] : [...$modules, ...($isAdmin && $tab === 'all' ? ['Security'] : [])];
         $filtered = request()->anyFilled(['module', 'action', 'user', 'from', 'to', 'q']);
+        $days = $entries->getCollection()->groupBy('date');
+        $dayLabel = function (?string $date) {
+            if (! $date) {
+                return 'Unknown date';
+            }
+            $d = \Illuminate\Support\Carbon::parse($date);
+
+            return ($d->isToday() ? 'Today · ' : ($d->isYesterday() ? 'Yesterday · ' : '')).$d->format($d->isCurrentYear() ? 'D j M' : 'D j M Y');
+        };
     @endphp
 
     <div x-data="{
@@ -99,225 +130,324 @@
         x-on:submit="interceptForm($event)"
         x-on:popstate.window="window.location.reload()"
         x-on:keydown.escape.window="entry = null"
-        class="space-y-6">
+        class="space-y-5">
 
-        {{-- Header --}}
-        <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-800 via-slate-800 to-indigo-800 px-6 py-6 sm:px-8 shadow-lg">
-            <div class="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-indigo-400/20 blur-2xl" aria-hidden="true"></div>
-            <div class="relative flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-4">
-                    <span class="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-white text-indigo-700 shadow-md">{!! $svg($icons['audit'], 'w-7 h-7', '1.8') !!}</span>
-                    <div>
-                        <h2 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Audit Log</h2>
-                        <p class="text-sm sm:text-base text-indigo-100">Every change{{ $isAdmin ? ' and sign-in' : '' }}, who made it, and when</p>
-                    </div>
-                </div>
-                <a href="{{ route('audit.export', request()->query()) }}" download class="inline-flex items-center gap-2 self-start lg:self-auto rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50 hover:shadow">
-                    {!! $svg($icons['download'], 'w-[18px] h-[18px]', '2') !!}
-                    Export CSV
-                </a>
-            </div>
+        {{-- Intro + export (top-right, below the bar) --}}
+        <div class="flex flex-wrap items-center justify-between gap-3" data-audit-actions>
+            <p class="text-sm text-ink-muted">Every change in the shop{{ $isAdmin ? ' and every sign-in' : '' }}: who did it, when, what changed and where.</p>
+            <a href="{{ route('audit.export', request()->query()) }}" download class="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-emerald-700">
+                {!! $svg($icons['download'], 'w-4 h-4', '2') !!}
+                Export CSV
+            </a>
         </div>
 
-        <div x-ref="results" id="audit-results" class="space-y-6 transition-opacity" :class="swapping && 'opacity-60 pointer-events-none'">
-            {{-- Tabs --}}
-            <div class="flex gap-1 overflow-x-auto rounded-2xl border border-line bg-surface p-1.5 shadow-sm" role="tablist">
-                @foreach ($tabs as $key => [$text, $path])
-                    <a href="{{ route('audit.index', array_filter(['tab' => $key, ...request()->only(['user', 'from', 'to', 'q'])])) }}" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}"
-                       class="inline-flex flex-none items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors {{ $tab === $key ? 'bg-indigo-700 text-white shadow-sm' : 'text-ink-muted hover:bg-surface-2 hover:text-ink' }}">
-                        {!! $svg($path, 'w-[18px] h-[18px]') !!}
-                        {{ $text }}
-                    </a>
-                @endforeach
-            </div>
+        <div x-ref="results" id="audit-results" class="space-y-5 transition-opacity" :class="swapping && 'opacity-60 pointer-events-none'">
+            {{-- Tab tiles --}}
+            @if ($isAdmin)
+                <div class="grid gap-3 sm:grid-cols-3" role="tablist" data-audit-tabs>
+                    @foreach ($tiles as $key => [$text, $sub, $path, $tone])
+                        <a href="{{ route('audit.index', array_filter(['tab' => $key, ...request()->only(['user', 'from', 'to', 'q'])])) }}" role="tab" aria-selected="{{ $tab === $key ? 'true' : 'false' }}" data-tile="{{ $key }}"
+                           class="flex items-center gap-3 rounded-2xl border-2 bg-surface px-4 py-3 transition {{ $tab === $key ? 'border-[#0b1e3f] shadow-md dark:border-accent' : 'border-line hover:border-line-strong' }}">
+                            <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl {{ $tone }}">{!! $svg($path, 'w-5 h-5') !!}</span>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-bold text-ink">{{ $text }}</span>
+                                <span class="block truncate text-xs text-ink-muted">{{ $sub }}</span>
+                            </span>
+                            <span class="font-mono text-xl font-bold text-ink">{{ number_format($tabCounts[$key] ?? 0) }}</span>
+                        </a>
+                    @endforeach
+                </div>
+            @endif
 
-            {{-- Filters --}}
-            <form method="GET" action="{{ route('audit.index') }}" class="rounded-2xl border border-line bg-surface p-4 shadow-sm">
-                <input type="hidden" name="tab" value="{{ $tab }}">
-                <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
-                    <div class="col-span-2">
-                        <label for="audit_q" class="block text-xs text-ink-muted mb-1">Search</label>
-                        <input id="audit_q" name="q" type="search" value="{{ request('q') }}" placeholder="Order number, name, email{{ $isAdmin ? ', IP' : '' }}…" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm">
-                    </div>
-                    @if ($tab !== 'security')
-                        <div>
-                            <label for="audit_module" class="block text-xs text-ink-muted mb-1">Module</label>
-                            <select id="audit_module" name="module" class="w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm">
-                                <option value="">All modules</option>
-                                @foreach ($modules as $module)
-                                    <option value="{{ $module }}" @selected(request('module') === $module)>{{ $module }}</option>
-                                @endforeach
-                                @if ($isAdmin && $tab === 'all')
-                                    <option value="Security" @selected(request('module') === 'Security')>Security</option>
-                                @endif
-                            </select>
-                        </div>
-                    @endif
-                    <div>
-                        <label for="audit_action" class="block text-xs text-ink-muted mb-1">Action</label>
-                        <select id="audit_action" name="action" class="w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm">
-                            <option value="">All actions</option>
-                            @foreach ($actions as $value => $text)
-                                <option value="{{ $value }}" @selected(request('action') === $value)>{{ $text }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div>
-                        <label for="audit_user" class="block text-xs text-ink-muted mb-1">User</label>
-                        <select id="audit_user" name="user" class="w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm">
+            {{-- Filters: search + who + when, then kind-of-change and where chips --}}
+            <div class="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-sm" data-audit-filters x-data="{ pick: @js($when === 'custom') }">
+                <form method="GET" action="{{ route('audit.index') }}" class="flex flex-wrap items-center gap-2.5">
+                    @foreach (request()->only(['tab', 'module', 'action']) as $name => $value)
+                        <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+                    @endforeach
+                    <label class="relative block min-w-[16rem] flex-[999_1_20rem]">
+                        <span class="sr-only">Search the log</span>
+                        <svg class="pointer-events-none absolute left-3.5 top-3 h-5 w-5 text-ink-faint" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+                        <input id="audit_q" name="q" type="search" value="{{ request('q') }}" placeholder="Order number, name, email{{ $isAdmin ? ', IP' : '' }}…" class="h-11 w-full rounded-xl border-line-strong bg-surface pl-11 text-sm">
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-ink-muted">Who
+                        <select id="audit_user" name="user" onchange="this.form.requestSubmit()" class="h-11 rounded-xl border-line-strong bg-surface text-sm font-semibold text-ink">
                             <option value="">Everyone</option>
                             @foreach ($users as $u)
                                 <option value="{{ $u->id }}" @selected((string) request('user') === (string) $u->id)>{{ $u->name }}</option>
                             @endforeach
                         </select>
+                    </label>
+                    <div class="flex flex-wrap gap-1.5" role="group" aria-label="When" data-audit-when>
+                        @foreach ($whens as $key => [$text, $href])
+                            <a href="{{ $href }}" aria-pressed="{{ $when === $key ? 'true' : 'false' }}" class="inline-flex h-11 items-center rounded-xl border-2 px-3.5 text-sm font-bold {{ $when === $key ? $chipOn : $chipOff }}">{{ $text }}</a>
+                        @endforeach
+                        <button type="button" x-on:click="pick = ! pick" :aria-pressed="pick.toString()" class="inline-flex h-11 items-center rounded-xl border-2 px-3.5 text-sm font-bold {{ $when === 'custom' ? $chipOn : $chipOff }}">Pick dates</button>
                     </div>
-                    <div class="grid grid-cols-2 gap-2 col-span-2 md:col-span-1 xl:col-span-1">
-                        <div>
-                            <label for="audit_from" class="block text-xs text-ink-muted mb-1">From</label>
-                            <input id="audit_from" name="from" type="date" value="{{ request('from') }}" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm">
-                        </div>
-                        <div>
-                            <label for="audit_to" class="block text-xs text-ink-muted mb-1">To</label>
-                            <input id="audit_to" name="to" type="date" value="{{ request('to') }}" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm">
-                        </div>
+                    <div x-show="pick" x-cloak class="flex flex-wrap items-end gap-2">
+                        <label class="text-xs text-ink-muted">From
+                            <input id="audit_from" name="from" type="date" value="{{ request('from') }}" class="mt-1 block h-11 rounded-xl border-line-strong bg-surface text-sm">
+                        </label>
+                        <label class="text-xs text-ink-muted">To
+                            <input id="audit_to" name="to" type="date" value="{{ request('to') }}" class="mt-1 block h-11 rounded-xl border-line-strong bg-surface text-sm">
+                        </label>
                     </div>
-                </div>
-                <div class="mt-3 flex flex-wrap items-center gap-2">
-                    <button type="submit" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-indigo-800">
+                    <button type="submit" class="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#0b1e3f] px-4 text-sm font-bold text-white hover:bg-[#13294f]">
                         {!! $svg($icons['filter'], 'w-4 h-4', '2') !!}
                         Filter
                     </button>
                     @if ($filtered)
-                        <a href="{{ route('audit.index', ['tab' => $tab]) }}" class="rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-sm font-semibold text-ink-muted hover:text-ink">Clear</a>
+                        <a href="{{ route('audit.index', ['tab' => $tab]) }}" class="inline-flex h-11 items-center rounded-xl border border-line-strong px-4 text-sm font-semibold text-ink-muted hover:text-ink">Clear</a>
                     @endif
-                    <span class="ml-auto text-xs text-ink-faint">{{ number_format($entries->total()) }} {{ \Illuminate\Support\Str::plural('entry', $entries->total()) }}</span>
+                </form>
+
+                <div class="flex flex-wrap items-center gap-1.5" data-audit-chips>
+                    <span class="mr-1 text-xs font-bold text-ink-muted">Kind of change</span>
+                    @foreach ($actions as $value => $text)
+                        @php $on = request('action') === $value; @endphp
+                        <a href="{{ $keep(['action' => $on ? null : $value]) }}" aria-pressed="{{ $on ? 'true' : 'false' }}" class="inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-[13px] font-bold {{ $on ? $chipOn : $chipOff }}">
+                            <span class="h-2 w-2 rounded-full {{ $dots[$value] ?? 'bg-slate-400' }}"></span>{{ $text }}
+                        </a>
+                    @endforeach
+                    @if ($whereChips)
+                        <span class="mx-1.5 h-6 w-px bg-line" aria-hidden="true"></span>
+                        <span class="mr-1 text-xs font-bold text-ink-muted">Where</span>
+                        @foreach ($whereChips as $module)
+                            @php $on = request('module') === $module; @endphp
+                            <a href="{{ $keep(['module' => $on ? null : $module]) }}" aria-pressed="{{ $on ? 'true' : 'false' }}" class="inline-flex h-9 items-center rounded-full border-2 px-3 text-[13px] font-bold {{ $on ? $chipOn : $chipOff }}">{{ $module }}</a>
+                        @endforeach
+                    @endif
                 </div>
-            </form>
+            </div>
 
-            {{-- Timeline --}}
-            <div class="rounded-2xl border border-line bg-surface shadow-sm overflow-hidden">
-                <ul class="divide-y divide-line">
-                    @forelse ($entries as $entry)
-                        <li>
-                            <button type="button" @click="open(@js($entry))" class="group flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2 sm:px-5">
-                                <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl {{ $tones[$entry['tone']] }}">{!! $svg($icons[$entry['icon']] ?? $icons['shield'], 'w-5 h-5', '1.9') !!}</span>
-                                <span class="min-w-0 flex-1">
-                                    <span class="block text-sm font-medium text-ink group-hover:text-indigo-700">{{ $entry['title'] }}</span>
-                                    <span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                                        <span class="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5">
-                                            {!! $svg($moduleIcons[$entry['module_icon']] ?? $moduleIcons['other'], 'w-3 h-3', '2') !!}
-                                            {{ $entry['module'] }}
-                                        </span>
-                                        <span class="rounded-md px-1.5 py-0.5 font-semibold {{ $tones[$entry['tone']] }}">{{ $entry['action'] }}</span>
-                                        <span>by <span class="font-medium text-ink">{{ $entry['who'] }}</span></span>
-                                        @foreach (array_slice($entry['changes'], 0, 3) as $change)
-                                            <span class="hidden md:inline-flex rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px]">
-                                                {{ $change['field'] }}:
-                                                @if ($change['before'] !== null)<span class="text-ink-faint line-through decoration-1">{{ \Illuminate\Support\Str::limit($change['before'], 24) }}</span>&nbsp;→&nbsp;@endif{{ \Illuminate\Support\Str::limit($change['after'] ?? '—', 24) }}
-                                            </span>
-                                        @endforeach
-                                        @if (count($entry['changes']) > 3)
-                                            <span class="hidden md:inline text-ink-faint">+{{ count($entry['changes']) - 3 }} more</span>
-                                        @endif
-                                        @if (isset($entry['meta']['IP address']))
-                                            <span class="font-mono text-[11px] text-ink-faint">{{ $entry['meta']['IP address'] }}</span>
-                                        @endif
+            {{-- The log: When · Who · What changed · Where --}}
+            <div class="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm" data-audit-log>
+                @if ($entries->isEmpty())
+                    <div class="flex flex-col items-center gap-2 px-5 py-14 text-center">
+                        <span class="flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-ink-faint">{!! $svg($icons['empty'], 'w-6 h-6') !!}</span>
+                        <span class="text-sm text-ink-faint">{{ $filtered ? 'Nothing matches these filters.' : 'No activity recorded yet.' }}</span>
+                    </div>
+                @else
+                    {{-- Wide screens: a table --}}
+                    <div class="hidden overflow-x-auto md:block">
+                        <table class="w-full min-w-[56rem] text-sm">
+                            <thead>
+                                <tr class="border-b border-line bg-surface-2 text-left text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                                    <th class="w-28 px-4 py-2.5">When</th>
+                                    <th class="w-48 px-4 py-2.5">Who</th>
+                                    <th class="px-4 py-2.5">What changed</th>
+                                    <th class="w-64 px-4 py-2.5">Where</th>
+                                    <th class="w-12 px-2 py-2.5"><span class="sr-only">Open</span></th>
+                                </tr>
+                            </thead>
+                            @foreach ($days as $date => $dayEntries)
+                                <tbody>
+                                    <tr><td colspan="5" class="border-b border-line bg-surface-2/70 px-4 py-2 text-xs font-bold uppercase tracking-wider text-ink-muted">{{ $dayLabel($date) }}</td></tr>
+                                    @foreach ($dayEntries as $entry)
+                                        @php [$initials, $avatarTone] = $avatar($entry); @endphp
+                                        <tr class="cursor-pointer border-b border-line/70 align-top transition-colors hover:bg-surface-2/60" x-on:click="if (! $event.target.closest('a')) open(@js($entry))" data-audit-row>
+                                            <td class="px-4 py-3.5">
+                                                <div class="font-mono text-sm font-bold text-ink">{{ $entry['time'] }}</div>
+                                                @if ($entry['ip'])<div class="font-mono text-[11px] text-ink-faint">{{ $entry['ip'] }}</div>@endif
+                                            </td>
+                                            <td class="px-4 py-3.5">
+                                                <div class="flex items-center gap-2.5">
+                                                    <span class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-xs font-extrabold {{ $avatarTone }}" aria-hidden="true">{{ $initials }}</span>
+                                                    <span class="min-w-0">
+                                                        <span class="block truncate font-bold text-ink">{{ $entry['who'] }}</span>
+                                                        <span class="block truncate text-xs text-ink-muted">{{ $entry['role'] }}</span>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td class="px-4 py-3.5">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold {{ $tones[$entry['tone']] }}">{!! $svg($icons[$entry['icon']] ?? $icons['shield'], 'w-3 h-3', '2.4') !!}{{ $entry['action'] }}</span>
+                                                    <span class="font-bold text-ink">{{ $entry['what'] }}</span>
+                                                </div>
+                                                @if ($entry['changes'])
+                                                    <div class="mt-2 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1 text-[13px]">
+                                                        @foreach (array_slice($entry['changes'], 0, 4) as $change)
+                                                            <span class="font-semibold text-ink-muted">{{ $change['field'] }}</span>
+                                                            <span class="min-w-0 break-words">
+                                                                @if ($change['before'] !== null)
+                                                                    <s class="text-red-600 decoration-1 dark:text-red-400">{{ \Illuminate\Support\Str::limit($change['before'], 40) }}</s>
+                                                                    <span class="text-ink-faint">→</span>
+                                                                @endif
+                                                                <strong class="{{ $change['after'] === null ? 'font-semibold text-ink-faint' : 'text-emerald-700 dark:text-emerald-400' }}">{{ \Illuminate\Support\Str::limit($change['after'] ?? 'removed', 40) }}</strong>
+                                                            </span>
+                                                        @endforeach
+                                                    </div>
+                                                    @if (count($entry['changes']) > 4)
+                                                        <div class="mt-1 text-xs text-ink-faint">+{{ count($entry['changes']) - 4 }} more — open to see all</div>
+                                                    @endif
+                                                @endif
+                                            </td>
+                                            <td class="px-4 py-3.5">
+                                                <div class="flex items-start gap-2.5">
+                                                    <span class="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-surface-2 text-ink-muted">{!! $svg($moduleIcons[$entry['module_icon']] ?? $moduleIcons['other'], 'w-4 h-4', '2') !!}</span>
+                                                    <span class="min-w-0" data-audit-where>
+                                                        <span class="block text-xs font-bold text-ink-muted">{{ $entry['module'] }}</span>
+                                                        @if ($entry['place_link'])
+                                                            <a href="{{ $entry['place_link'] }}" class="block truncate font-bold text-accent hover:underline {{ $entry['place_mono'] ? 'font-mono text-[13px]' : '' }}">{{ $entry['place'] }}</a>
+                                                        @else
+                                                            <span class="block truncate font-bold text-ink {{ $entry['place_mono'] ? 'font-mono text-[13px]' : '' }}">{{ $entry['place'] }}</span>
+                                                        @endif
+                                                        <span class="block truncate text-xs text-ink-muted">{{ $entry['part'] }}</span>
+                                                    </span>
+                                                </div>
+                                            </td>
+                                            <td class="px-2 py-3.5 text-right">
+                                                <button type="button" x-on:click.stop="open(@js($entry))" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-line-strong text-ink hover:bg-surface-2" aria-label="Open this change">
+                                                    {!! $svg('m8.25 4.5 7.5 7.5-7.5 7.5', 'w-4 h-4', '2') !!}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            @endforeach
+                        </table>
+                    </div>
+
+                    {{-- Phones: cards --}}
+                    <div class="divide-y divide-line md:hidden">
+                        @foreach ($days as $date => $dayEntries)
+                            <div class="bg-surface-2/70 px-4 py-2 text-xs font-bold uppercase tracking-wider text-ink-muted">{{ $dayLabel($date) }}</div>
+                            @foreach ($dayEntries as $entry)
+                                <button type="button" x-on:click="open(@js($entry))" class="block w-full space-y-1.5 px-4 py-3 text-left">
+                                    <span class="flex items-center justify-between gap-2">
+                                        <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold {{ $tones[$entry['tone']] }}">{{ $entry['action'] }}</span>
+                                        <span class="font-mono text-xs font-bold text-ink">{{ $entry['time'] }}</span>
                                     </span>
-                                </span>
-                                <span class="flex-none text-right">
-                                    <span class="block font-mono text-xs text-ink">{{ \Illuminate\Support\Str::of($entry['when'])->after(' ') }}</span>
-                                    <span class="block text-[11px] text-ink-faint">{{ \Illuminate\Support\Str::of($entry['when'])->before(' ') }}</span>
-                                </span>
-                            </button>
-                        </li>
-                    @empty
-                        <li class="flex flex-col items-center gap-2 px-5 py-14 text-center">
-                            <span class="flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-ink-faint">{!! $svg($icons['empty'], 'w-6 h-6') !!}</span>
-                            <span class="text-sm text-ink-faint">{{ $filtered ? 'Nothing matches these filters.' : 'No activity recorded yet.' }}</span>
-                        </li>
-                    @endforelse
-                </ul>
-
-                @if ($entries->hasPages())
-                    <div class="border-t border-line px-5 py-3">{{ $entries->links() }}</div>
+                                    <span class="block font-bold text-ink">{{ $entry['what'] }}</span>
+                                    <span class="block text-xs text-ink-muted">{{ $entry['module'] }} › <span class="font-semibold text-ink">{{ $entry['place'] }}</span> · by {{ $entry['who'] }}</span>
+                                    @foreach (array_slice($entry['changes'], 0, 2) as $change)
+                                        <span class="block text-xs"><span class="font-semibold text-ink-muted">{{ $change['field'] }}:</span>
+                                            @if ($change['before'] !== null)<s class="text-red-600">{{ \Illuminate\Support\Str::limit($change['before'], 24) }}</s> → @endif<strong class="text-emerald-700">{{ \Illuminate\Support\Str::limit($change['after'] ?? 'removed', 24) }}</strong></span>
+                                    @endforeach
+                                </button>
+                            @endforeach
+                        @endforeach
+                    </div>
                 @endif
+
+                <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-[13px] text-ink-muted">
+                    <span>
+                        @if ($entries->total())
+                            Showing <strong class="text-ink">{{ number_format($entries->firstItem()) }}–{{ number_format($entries->lastItem()) }}</strong> of {{ number_format($entries->total()) }} {{ \Illuminate\Support\Str::plural('change', $entries->total()) }} · open one to see everything that changed
+                        @else
+                            0 changes
+                        @endif
+                    </span>
+                    @if ($entries->hasPages())
+                        <div class="flex gap-1.5">
+                            @if ($entries->previousPageUrl())
+                                <a href="{{ $entries->previousPageUrl() }}" class="inline-flex h-9 items-center rounded-lg border border-line-strong px-3 font-semibold text-ink hover:bg-surface-2">Newer</a>
+                            @else
+                                <span class="inline-flex h-9 items-center rounded-lg border border-line px-3 text-ink-faint">Newer</span>
+                            @endif
+                            @if ($entries->nextPageUrl())
+                                <a href="{{ $entries->nextPageUrl() }}" class="inline-flex h-9 items-center rounded-lg border border-line-strong px-3 font-semibold text-ink hover:bg-surface-2">Older</a>
+                            @else
+                                <span class="inline-flex h-9 items-center rounded-lg border border-line px-3 text-ink-faint">Older</span>
+                            @endif
+                        </div>
+                    @endif
+                </div>
             </div>
         </div>
 
-        {{-- Details drawer --}}
+        {{-- One change, opened --}}
         <div x-show="entry" x-cloak class="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby="audit-entry-title">
-            <div x-show="entry" x-transition.opacity class="absolute inset-0 bg-black/40" @click="entry = null"></div>
+            <div x-show="entry" x-transition.opacity class="absolute inset-0 bg-[#0b1e3f]/50 backdrop-blur-sm" @click="entry = null"></div>
             <div x-show="entry"
                 x-transition:enter="transition ease-out duration-300" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0"
                 x-transition:leave="transition ease-in duration-200" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full"
-                class="absolute inset-y-0 right-0 flex w-full sm:w-[32rem] flex-col bg-surface border-l border-line shadow-2xl">
+                class="absolute inset-y-0 right-0 flex w-full flex-col border-l border-line bg-surface shadow-2xl sm:w-[32rem]" data-audit-entry>
                 <template x-if="entry">
                     <div class="flex min-h-0 flex-1 flex-col">
-                        <div class="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+                        <div class="flex items-start justify-between gap-3 bg-[#0b1e3f] px-5 py-4 text-white">
                             <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                                    <span class="rounded-md bg-surface-2 px-1.5 py-0.5 text-ink-muted" x-text="entry.module"></span>
-                                    <span class="rounded-md px-1.5 py-0.5 font-semibold"
-                                        :class="{ 'bg-emerald-500/10 text-emerald-600': entry.tone === 'emerald', 'bg-sky-500/10 text-sky-600': entry.tone === 'sky', 'bg-red-500/10 text-red-600': entry.tone === 'red', 'bg-violet-500/10 text-violet-600': entry.tone === 'violet', 'bg-slate-500/10 text-slate-500': entry.tone === 'slate' }"
-                                        x-text="entry.action"></span>
+                                <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                                    <span class="rounded-md bg-white/15 px-2 py-0.5" x-text="entry.module"></span>
+                                    <span class="rounded-md bg-white px-2 py-0.5 text-[#0b1e3f]" x-text="entry.action"></span>
                                 </div>
-                                <h3 id="audit-entry-title" class="mt-2 font-semibold text-ink" x-text="entry.title"></h3>
-                                <p class="mt-1 text-xs text-ink-muted">
-                                    by <span class="font-medium text-ink" x-text="entry.who"></span>
-                                    · <span class="font-mono" x-text="entry.when"></span>
-                                    (<span x-text="entry.ago"></span>)
-                                </p>
+                                <h3 id="audit-entry-title" class="mt-2 text-lg font-bold leading-snug" x-text="entry.what"></h3>
                             </div>
-                            <button type="button" @click="entry = null" class="flex-none rounded-lg p-1.5 text-ink-faint hover:bg-surface-2 hover:text-ink" aria-label="Close">{!! $svg('M6 18 18 6M6 6l12 12', 'w-5 h-5', '2') !!}</button>
+                            <button type="button" @click="entry = null" class="flex h-10 w-10 flex-none items-center justify-center rounded-xl border border-white/20 hover:bg-white/10" aria-label="Close">{!! $svg('M6 18 18 6M6 6l12 12', 'w-5 h-5', '2') !!}</button>
                         </div>
 
-                        <div class="flex-1 overflow-y-auto p-5 space-y-5">
+                        <div class="flex-1 space-y-5 overflow-y-auto p-5">
+                            <div class="flex items-center gap-3 rounded-2xl border border-line px-4 py-3">
+                                <div class="min-w-0 flex-1">
+                                    <div class="font-bold text-ink" x-text="entry.who"></div>
+                                    <div class="text-xs text-ink-muted"><span x-text="entry.role"></span> · did this</div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="font-mono text-sm font-bold text-ink" x-text="entry.time"></div>
+                                    <div class="text-xs text-ink-muted" x-text="entry.ago"></div>
+                                </div>
+                            </div>
+
+                            <section>
+                                <h4 class="mb-2 text-[15px] font-bold text-ink">Where</h4>
+                                <div class="rounded-2xl border border-line px-4 py-3">
+                                    <div class="text-xs font-semibold text-ink-muted"><span x-text="entry.module"></span> <span class="text-ink-faint">›</span> <span x-text="entry.place"></span></div>
+                                    <template x-if="entry.place_link">
+                                        <a :href="entry.place_link" class="font-bold text-accent hover:underline" :class="entry.place_mono && 'font-mono text-sm'" x-text="entry.place"></a>
+                                    </template>
+                                    <template x-if="! entry.place_link">
+                                        <span class="font-bold text-ink" :class="entry.place_mono && 'font-mono text-sm'" x-text="entry.place"></span>
+                                    </template>
+                                    <span class="text-xs text-ink-muted">· <span x-text="entry.part"></span></span>
+                                </div>
+                            </section>
+
                             <template x-if="entry.changes.length">
-                                <div>
-                                    <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-2">What changed</div>
+                                <section>
+                                    <h4 class="mb-2 text-[15px] font-bold text-ink">What changed <span class="text-xs font-semibold text-ink-muted" x-text="'· ' + entry.changes.length + (entry.changes.length === 1 ? ' field' : ' fields')"></span></h4>
                                     <div class="overflow-hidden rounded-xl border border-line">
                                         <table class="w-full text-sm">
                                             <thead class="bg-surface-2">
-                                                <tr class="text-left text-xs text-ink-muted">
-                                                    <th class="px-3 py-2 font-semibold">Field</th>
-                                                    <th class="px-3 py-2 font-semibold">Before</th>
-                                                    <th class="px-3 py-2 font-semibold">After</th>
+                                                <tr class="text-left text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                                                    <th class="px-3 py-2">Field</th>
+                                                    <th class="px-3 py-2">Before</th>
+                                                    <th class="px-3 py-2">After</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 <template x-for="change in entry.changes" :key="change.field">
                                                     <tr class="border-t border-line align-top">
-                                                        <td class="px-3 py-2 text-ink-muted whitespace-nowrap" x-text="change.field"></td>
-                                                        <td class="px-3 py-2 text-ink-faint break-words" :class="change.before !== null && 'line-through decoration-1'" x-text="change.before ?? '—'"></td>
-                                                        <td class="px-3 py-2 font-medium text-ink break-words" x-text="change.after ?? '—'"></td>
+                                                        <td class="whitespace-nowrap px-3 py-2 font-bold text-ink" x-text="change.field"></td>
+                                                        <td class="break-words px-3 py-2" :class="change.before !== null ? 'text-red-600 line-through decoration-1 dark:text-red-400' : 'text-ink-faint'" x-text="change.before ?? 'empty'"></td>
+                                                        <td class="break-words px-3 py-2 font-bold" :class="change.after !== null ? 'text-emerald-700 dark:text-emerald-400' : 'text-ink-faint'" x-text="change.after ?? 'removed'"></td>
                                                     </tr>
                                                 </template>
                                             </tbody>
                                         </table>
                                     </div>
                                     <p x-show="entry.legacy" class="mt-2 text-xs text-ink-faint">Recorded before before-and-after tracking existed, so only the values after the change are known.</p>
-                                </div>
+                                </section>
                             </template>
 
-                            <template x-if="Object.keys(entry.meta).length">
-                                <div>
-                                    <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-2">Details</div>
-                                    <dl class="divide-y divide-line rounded-xl border border-line text-sm">
-                                        <template x-for="[label, value] in Object.entries(entry.meta)" :key="label">
-                                            <div class="flex items-start justify-between gap-4 px-3 py-2">
-                                                <dt class="text-ink-muted whitespace-nowrap" x-text="label"></dt>
-                                                <dd class="text-right text-ink break-all" :class="label === 'IP address' && 'font-mono text-xs'" x-text="value"></dd>
-                                            </div>
-                                        </template>
-                                    </dl>
-                                </div>
-                            </template>
+                            <section>
+                                <h4 class="mb-2 text-[15px] font-bold text-ink">Details</h4>
+                                <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
+                                    <dt class="text-ink-muted">Exact time</dt>
+                                    <dd class="font-mono text-ink" x-text="entry.when"></dd>
+                                    <template x-for="[label, value] in Object.entries(entry.meta).filter(([l]) => l !== 'Record')" :key="label">
+                                        <div class="contents">
+                                            <dt class="text-ink-muted" x-text="label"></dt>
+                                            <dd class="break-all text-ink" :class="label === 'IP address' && 'font-mono'" x-text="value"></dd>
+                                        </div>
+                                    </template>
+                                </dl>
+                            </section>
                         </div>
 
-                        <div x-show="entry.link" class="flex-none border-t border-line px-5 py-3.5">
-                            <a :href="entry.link" class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">
-                                {!! $svg($icons['link'], 'w-4 h-4', '2') !!}
-                                <span x-text="entry.link_label"></span>
+                        <div class="flex flex-none gap-2.5 border-t border-line px-5 py-4">
+                            <button type="button" @click="entry = null" class="inline-flex h-11 items-center rounded-xl border border-line-strong px-4 text-sm font-bold text-ink hover:bg-surface-2">Close</button>
+                            <a x-show="entry.link" :href="entry.link" class="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0b1e3f] px-4 text-sm font-bold text-white hover:bg-[#13294f]">
+                                <span x-text="entry.link_label"></span> →
                             </a>
                         </div>
                     </div>
