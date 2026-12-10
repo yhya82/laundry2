@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Events\CollectionStatusChanged;
 use App\Models\Collection;
 use App\Models\Customer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -22,14 +23,63 @@ class CollectionController extends Controller
             ? Customer::find($request->integer('customer'))
             : null;
 
-        $collections = Collection::with(['subscription.customer', 'subscription.subscriptionPackage'])
-            ->when($customer, fn ($q) => $q->whereHas('subscription', fn ($s) => $s->where('customer_id', $customer->id)))
-            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->get('status')))
+        $status = array_key_exists((string) $request->get('status'), self::TILES) ? $request->get('status') : null;
+        $sort = $request->get('sort') === 'customer' ? 'customer' : 'date';
+        $search = trim((string) $request->get('q'));
+
+        $base = fn () => Collection::query()
+            ->when($customer, fn ($q) => $q->whereHas('subscription', fn ($s) => $s->where('customer_id', $customer->id)));
+
+        $tiles = collect(array_keys(self::TILES))
+            ->mapWithKeys(fn ($key) => [$key => self::applyTile($base(), $key)->count()])
+            ->all();
+
+        $collections = $base()
+            ->with(['subscription.customer', 'subscription.subscriptionPackage', 'subscriptionCycle.collections', 'combinedInto'])
+            ->when($status, fn ($q) => self::applyTile($q, $status))
+            ->when($search !== '', function ($q) use ($search) {
+                $term = '%'.$search.'%';
+                $q->whereHas('subscription', fn ($s) => $s
+                    ->whereHas('customer', fn ($c) => $c->where('full_name', 'like', $term)->orWhere('phone', 'like', $term))
+                    ->orWhereHas('subscriptionPackage', fn ($p) => $p->where('name', 'like', $term)));
+            })
+            ->when($sort === 'customer', fn ($q) => $q
+                ->orderBy(Customer::select('full_name')
+                    ->join('subscriptions', 'subscriptions.customer_id', '=', 'customers.id')
+                    ->whereColumn('subscriptions.id', 'collections.subscription_id')
+                    ->limit(1)))
             ->orderByRaw('scheduled_date IS NULL, scheduled_date')
+            ->orderBy('id')
             ->paginate(20)
             ->withQueryString();
 
-        return view('collections.index', compact('collections', 'customer'));
+        return view('collections.index', compact('collections', 'customer', 'tiles', 'status', 'sort', 'search'));
+    }
+
+    /** The filter tiles on the list, in the order they're shown. */
+    public const TILES = [
+        'today' => 'Due today',
+        'scheduled' => 'Scheduled',
+        'anytime' => 'Anytime',
+        'collected' => 'Collected',
+        'cancelled' => 'Cancelled',
+        'subscription_cancelled' => 'Sub. cancelled',
+    ];
+
+    /**
+     * "Due today" and "Anytime" are slices of the scheduled pickups; the
+     * rest are plain collection statuses.
+     *
+     * @param  Builder<Collection>  $query
+     * @return Builder<Collection>
+     */
+    private static function applyTile(Builder $query, string $tile): Builder
+    {
+        return match ($tile) {
+            'today' => $query->where('status', 'scheduled')->whereDate('scheduled_date', today()),
+            'anytime' => $query->where('status', 'scheduled')->whereNull('scheduled_date'),
+            default => $query->where('status', $tile),
+        };
     }
 
     /**

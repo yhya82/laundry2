@@ -17,6 +17,7 @@ use App\Services\SubscriptionRenewalService;
 use App\Support\CollectionScheduler;
 use Carbon\Carbon;
 use DomainException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +29,16 @@ class SubscriptionController extends Controller
 {
     public function index(Request $request): View
     {
+        $status = array_key_exists((string) $request->get('status'), self::TILES) ? $request->get('status') : null;
+        $type = in_array($request->get('type'), ['scheduled', 'non_scheduled'], true) ? $request->get('type') : null;
+
+        $tiles = collect(array_keys(self::TILES))
+            ->mapWithKeys(fn ($key) => [$key => self::applyTile(Subscription::query(), $key)->count()])
+            ->all();
+
         $subscriptions = Subscription::with(['customer', 'subscriptionPackage'])
+            ->when($status, fn ($q) => self::applyTile($q, $status))
+            ->when($type, fn ($q) => $q->where('collection_type', $type))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = '%'.$request->get('q').'%';
                 $q->whereHas('customer', fn ($c) => $c->where('full_name', 'like', $term));
@@ -37,7 +47,41 @@ class SubscriptionController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        return view('subscriptions.index', compact('subscriptions'));
+        // This cycle's use, for the list's "This cycle" column: one cycle
+        // per row, with its pickups counted in the same query.
+        $cycles = SubscriptionCycle::whereIn('id', SubscriptionCycle::selectRaw('MAX(id)')
+            ->whereIn('subscription_id', $subscriptions->pluck('id'))
+            ->groupBy('subscription_id'))
+            ->withCount([
+                'collections',
+                'collections as collected_count' => fn ($q) => $q->where('status', 'collected'),
+            ])
+            ->get()
+            ->keyBy('subscription_id');
+
+        return view('subscriptions.index', compact('subscriptions', 'tiles', 'status', 'type', 'cycles'));
+    }
+
+    /** The filter tiles on the list, in the order they're shown. */
+    public const TILES = [
+        'active' => 'Active',
+        'paused' => 'Paused',
+        'ending' => 'Ending this week',
+        'cancelled' => 'Cancelled',
+    ];
+
+    /**
+     * "Ending this week" is the active subscriptions whose end date falls
+     * in the next 7 days -- the ones to talk to about renewing.
+     *
+     * @param  Builder<Subscription>  $query
+     * @return Builder<Subscription>
+     */
+    private static function applyTile(Builder $query, string $tile): Builder
+    {
+        return $tile === 'ending'
+            ? $query->where('status', 'active')->whereNotNull('end_date')->whereBetween('end_date', [today(), today()->addDays(7)])
+            : $query->where('status', $tile);
     }
 
     public function create(Request $request): View

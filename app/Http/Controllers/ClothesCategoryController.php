@@ -6,17 +6,31 @@ use App\Http\Requests\StoreClothesCategoryRequest;
 use App\Models\ClothesCategory;
 use App\Models\ClothingItem;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ClothesCategoryController extends Controller
 {
-    public function index(): View
+    /**
+     * One page for the whole catalog: the categories down the side double
+     * as the filter (?category=), the clothes fill a grid next to them.
+     */
+    public function index(Request $request): View
     {
-        $categories = ClothesCategory::withCount('clothingItems')->orderBy('name')->paginate(10, pageName: 'category_page');
-        $clothingItems = ClothingItem::with('category')->orderBy('name')->paginate(10, pageName: 'item_page');
-        $allCategories = ClothesCategory::orderBy('name')->get();
+        $categories = ClothesCategory::withCount('clothingItems')->orderBy('name')->get();
+        $current = $request->filled('category') ? $categories->firstWhere('id', $request->integer('category')) : null;
+        $search = trim((string) $request->get('q'));
 
-        return view('catalog.categories.index', compact('categories', 'clothingItems', 'allCategories'));
+        $clothingItems = ClothingItem::with('category')
+            ->when($current, fn ($q) => $q->where('clothes_category_id', $current->id))
+            ->when($search !== '', fn ($q) => $q->where('name', 'like', '%'.$search.'%'))
+            ->orderBy('name')
+            ->paginate(12, pageName: 'item_page')
+            ->withQueryString();
+
+        $totalItems = ClothingItem::count();
+
+        return view('catalog.categories.index', compact('categories', 'current', 'search', 'clothingItems', 'totalItems'));
     }
 
     public function store(StoreClothesCategoryRequest $request): RedirectResponse

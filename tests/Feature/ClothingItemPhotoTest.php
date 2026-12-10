@@ -61,7 +61,7 @@ class ClothingItemPhotoTest extends TestCase
         $this->get(route('catalog.categories'))
             ->assertOk()
             ->assertDontSee('storage/clothing-items', false)
-            ->assertSee('<span class="text-ink-faint text-xs font-semibold">W</span>', false);
+            ->assertSee('data-item-letter', false)->assertSeeInOrder(['data-item-letter', '>W</span>'], false);
     }
 
     public function test_an_old_broken_zero_path_shows_the_letter_not_a_broken_image(): void
@@ -71,7 +71,7 @@ class ClothingItemPhotoTest extends TestCase
         $this->get(route('catalog.categories'))
             ->assertOk()
             ->assertDontSee('storage/0', false)
-            ->assertSee('<span class="text-ink-faint text-xs font-semibold">J</span>', false);
+            ->assertSee('data-item-letter', false)->assertSeeInOrder(['data-item-letter', '>J</span>'], false);
     }
 
     public function test_bad_files_are_refused_with_a_clear_message(): void
