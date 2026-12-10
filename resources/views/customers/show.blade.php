@@ -865,7 +865,7 @@
                 <div class="bg-surface border border-line rounded-2xl shadow-sm px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-2">
                     <span class="w-10 h-10 rounded-lg flex items-center justify-center flex-none {{ $closed ? 'bg-success-soft text-success' : 'bg-amber-100 text-amber-700' }}"><x-nav-icon name="alert" class="w-4.5 h-4.5" /></span>
                     <div class="flex-[1_1_14rem] min-w-0">
-                        <div class="font-extrabold text-ink truncate">{{ $damage->damageType->name ?? 'Damage' }}@if ($damage->item_description) · <span class="font-semibold">{{ $damage->item_description }}</span>@endif</div>
+                        <div class="font-extrabold text-ink truncate">{{ $damage->damageType->name ?? 'Damage' }}@if ($damage->item_description) · <span class="font-semibold">{{ $damage->itemLabel() }}</span>@endif</div>
                         <div class="text-[13px] text-ink-muted">Order <a href="{{ route('orders.show', $damage->order) }}" class="font-mono font-bold text-accent-ink hover:underline">{{ $damage->order->order_number }}</a> · reported {{ $damage->created_at->format('M j, Y') }}</div>
                     </div>
                     <div class="flex-[1_1_12rem] text-[13px] text-ink-muted">{{ $outcome }}</div>

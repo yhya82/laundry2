@@ -158,7 +158,7 @@ class OrderController extends Controller
             );
         }
 
-        return back()->with('status', 'Order moved to '.ucfirst($next).'.');
+        return back()->with('status', 'Order moved to '.ucfirst($next).'.')->with('advanced_to', $next);
     }
 
     /**
@@ -340,17 +340,17 @@ class OrderController extends Controller
                     ? 'required'
                     : 'nullable',
                 'in:cash,wave,aps,other',
-        ],
+            ],
 
             'method_note' => [
                 'required_if:method,other',
                 'nullable',
                 'string',
                 'max:255',
-        ],
+            ],
         ], [
-        'collected_by_phone.regex' => PhoneNumber::INVALID_MESSAGE,
-    ]);
+            'collected_by_phone.regex' => PhoneNumber::INVALID_MESSAGE,
+        ]);
 
         /*
         |--------------------------------------------------------------------------
@@ -499,7 +499,7 @@ class OrderController extends Controller
 
         OrderStatusChanged::dispatch($order, $from);
 
-        return back()->with('status', 'Order collected.');
+        return back()->with('status', 'Order collected.')->with('advanced_to', 'collection');
     }
 
     /**

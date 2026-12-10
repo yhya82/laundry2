@@ -34,10 +34,22 @@ class DamageRecord extends Model
         'damage_type_id',
         'reported_by',
         'item_description',
+        'quantity',
         'stage_at_report',
         'description',
         'photo_path',
     ];
+
+    protected function casts(): array
+    {
+        return ['quantity' => 'integer'];
+    }
+
+    /** "Kaftan" for one piece, "Kaftan × 2" for more. */
+    public function itemLabel(): string
+    {
+        return $this->item_description.(($this->quantity ?? 1) > 1 ? ' × '.$this->quantity : '');
+    }
 
     /** @return BelongsTo<Order, $this> */
     public function order(): BelongsTo

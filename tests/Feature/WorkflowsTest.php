@@ -249,7 +249,7 @@ class WorkflowsTest extends TestCase
 
         $response = $this->post(route('damage.store', $order), [
             'damage_type_id' => $damageType->id,
-            'item_description' => 'Torn shirt sleeve',
+            'item_description' => $order->damageItemOptions()[0], // must be an item on the order
         ]);
 
         $damageRecord = $order->damageRecords()->first();

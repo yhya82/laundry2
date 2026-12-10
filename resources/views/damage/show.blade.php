@@ -18,7 +18,7 @@
                 </div>
                 <div>
                     <div class="text-ink-faint text-xs font-mono uppercase mb-1">Item</div>
-                    <div class="text-ink">{{ $damageRecord->item_description }}</div>
+                    <div class="text-ink">{{ $damageRecord->itemLabel() }}</div>
                 </div>
                 <div>
                     <div class="text-ink-faint text-xs font-mono uppercase mb-1">Type</div>

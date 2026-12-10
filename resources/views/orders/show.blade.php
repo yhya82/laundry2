@@ -193,194 +193,308 @@
     
 @endphp
 
+@php
+    $express = $order->priority() === 'high';
+    $statusNames = ['received' => 'Received', 'wash' => 'In wash', 'completed' => 'Ready', 'collection' => 'Collected', 'cancelled' => 'Cancelled'];
+    $statusPill = [
+        'received' => 'bg-accent-soft text-accent-ink',
+        'wash' => 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+        'completed' => 'bg-success-soft text-success',
+        'collection' => 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
+        'cancelled' => 'bg-critical-soft text-critical',
+    ];
+    $initials = collect(explode(' ', $order->customer->full_name))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->join('');
+    $packageCount = $order->packageLines->count();
+    $turnaroundHours = \App\Models\Setting::get('laundry.default_turnaround_hours');
+    $estReady = $turnaroundHours ? $order->created_at->copy()->addHours((int) $turnaroundHours) : null;
+    $nextStep = $order->isTerminal() ? null : $order->nextStatus();
+    $nextLabel = ['wash' => 'Start wash', 'completed' => 'Mark as ready', 'collection' => 'Record collection'][$nextStep] ?? null;
+    $methodTone = [
+        'cash' => 'bg-success-soft text-success',
+        'wave' => 'bg-accent-soft text-accent-ink',
+        'aps' => 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
+    ];
+    $card = 'bg-surface border border-line rounded-2xl shadow-sm p-5 flex flex-col gap-3 min-w-0';
+    $cardTitle = 'text-[15px] font-extrabold text-ink flex items-center gap-2';
+@endphp
 
-
-    {{-- Summary hero: who, what stage, and the one number that matters -- answers "what do I need to know" before any card does. --}}
-    <div
-        class="flex items-center justify-between gap-6 flex-wrap pb-6 mb-6 border-b border-line"
-        x-data="{
-            status: @js($order->status),
-            tones: @js($statusTones),
-            classes: @js($statusToneClasses),
-            label() { return this.status.charAt(0).toUpperCase() + this.status.slice(1).replace('_', ' '); },
-            init() {
-                window.Echo.private('orders').listen('.order.status-changed', (e) => {
-                    if (e.orderId === {{ $order->id }}) {
-                        this.status = e.toStatus;
-                    }
-                });
-            }
-        }"
-    >
-        <div class="flex items-center gap-4 min-w-0">
-            <span class="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center text-lg font-bold flex-none">
-                {{ Str::substr($order->customer->full_name, 0, 1) }}
-            </span>
-            <div class="min-w-0">
-                <h1 class="text-2xl font-bold text-ink tracking-tight truncate">{{ $order->order_number }}</h1>
-                <div class="flex items-center gap-2.5 text-sm text-ink-muted mt-0.5 flex-wrap">
-                    <a href="{{ route('customers.show', $order->customer) }}" class="font-semibold text-accent-ink hover:underline">{{ $order->customer->full_name }}</a>
-                    <span class="w-1 h-1 rounded-full bg-ink-faint"></span>
-                    <span>{{ $order->order_source === 'walk_in' ? 'Walk-in order' : 'Subscription pickup' }}</span>
-                    <span class="w-1 h-1 rounded-full bg-ink-faint"></span>
-                    <span
-                        class="inline-flex items-center font-mono text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wide"
-                        :class="classes[tones[status]] ?? classes.neutral"
-                        x-text="label()"
-                    ></span>
-                </div>
-            </div>
-        </div>
-        <div class="text-right flex-none">
-            <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-1">{{ $combinedDue > 0 ? 'Balance due' : 'Payment' }}</div>
-            @if ($combinedDue > 0)
-                <div class="font-mono text-3xl font-bold tabular-nums text-critical">GMD {{ number_format($combinedDue, 2) }}</div>
-            @else
-                <div class="font-mono text-3xl font-bold tabular-nums text-success">Paid in full</div>
+{{-- Header card: who, what stage, and the next thing to do. --}}
+<section
+    data-order-header
+    class="bg-surface border border-line border-t-4 border-t-accent rounded-2xl shadow-sm p-5 mb-4 flex flex-wrap items-center gap-4"
+    x-data="{
+        status: @js($order->status),
+        names: @js($statusNames),
+        pills: @js($statusPill),
+        init() {
+            window.Echo.private('orders').listen('.order.status-changed', (e) => {
+                if (e.orderId === {{ $order->id }}) this.status = e.toStatus;
+            });
+        }
+    }"
+>
+    <span class="w-[60px] h-[60px] rounded-full bg-[#0b1e3f] text-white flex items-center justify-center text-xl font-extrabold flex-none">{{ $initials }}</span>
+    <div class="flex-[1_1_22rem] min-w-0">
+        <h1 class="font-mono text-2xl font-bold text-ink flex flex-wrap items-center gap-2.5">
+            {{ $order->order_number }}
+            @if ($express)
+                <span data-express class="inline-flex items-center gap-1 font-sans text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                    <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Express
+                </span>
             @endif
+        </h1>
+        <div class="flex flex-wrap items-center gap-2 mt-1.5 text-sm text-ink-muted">
+            <a href="{{ route('customers.show', $order->customer) }}" class="font-bold text-accent-ink hover:underline">{{ $order->customer->full_name }}</a>
+            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-pill-bg text-pill-ink">{{ $order->order_source === 'walk_in' ? 'Walk-in order' : 'Subscription pickup' }}</span>
+            <span data-status-pill class="text-[11px] font-bold px-2.5 py-0.5 rounded-full {{ $statusPill[$order->status] ?? $statusPill['collection'] }}" :class="pills[status] ?? pills.collection" x-text="names[status] ?? status">{{ $statusNames[$order->status] ?? ucfirst($order->status) }}</span>
+            <span>Created {{ $order->created_at->isToday() ? 'today '.$order->created_at->format('H:i') : $order->created_at->format('M j, H:i') }}@if ($order->creator) by {{ $order->creator->name }}@endif</span>
         </div>
     </div>
+    <div class="flex flex-wrap items-center gap-2">
+        @if ($order->receipt)
+            <a href="{{ route('orders.receipt', $order) }}" target="_blank" class="inline-flex items-center gap-1.5 h-11 px-4 rounded-lg bg-accent-soft text-accent-ink text-sm font-bold hover:bg-accent hover:text-white transition-colors">
+                <x-nav-icon name="receipt" class="w-4 h-4" /> Receipt
+            </a>
+        @endif
+        @can('payments.manage')
+            @if ($payableDue > 0)
+                <button type="button" data-header-pay @click="$dispatch('open-panel', 'record-payment')" class="h-11 px-4 rounded-lg bg-critical-soft text-critical text-sm font-bold hover:bg-critical hover:text-white transition-colors">Record payment</button>
+            @endif
+        @endcan
+        @can('orders.manage')
+            @if ($nextLabel)
+                @if ($nextIsWashing || $nextIsCollection)
+                    <button type="button" data-next-step @click="$dispatch('open-panel', '{{ $nextIsWashing ? 'select-washing-machine' : 'record-collection' }}')" class="h-11 px-4 rounded-lg bg-accent text-white text-sm font-bold hover:opacity-90">{{ $nextLabel }} →</button>
+                @else
+                    <form method="POST" action="{{ route('orders.advance', $order) }}">
+                        @csrf
+                        <button type="submit" data-next-step class="h-11 px-4 rounded-lg bg-accent text-white text-sm font-bold hover:opacity-90">{{ $nextLabel }} →</button>
+                    </form>
+                @endif
+            @endif
+        @endcan
+    </div>
+</section>
 
-    <div
-        class="bg-surface border border-line rounded-2xl px-6 pt-7 pb-6 mb-6 shadow-sm overflow-x-auto"
-        x-data="{
-            status: @js($order->status),
-            stages: @js($stages),
-            currentIndex: @js($lastReachedIndex),
-            isActive: @js($isActiveOrder),
-            timestamps: @js(collect($stageTimestamps)->map(fn ($t) => $t->format('M d, g:i A'))),
-            futureLabels: @js($stageLabels),
-            currentLabels: @js($stageCurrentLabels),
-            pastLabels: @js($stagePastLabels),
-            labelFor(i, stage) {
-                if (i < this.currentIndex || (i === this.currentIndex && !this.isActive)) return this.pastLabels[stage];
-                if (i === this.currentIndex && this.isActive) return this.currentLabels[stage];
-                return this.futureLabels[stage];
-            },
-            init() {
-                window.Echo.private('orders').listen('.order.status-changed', (e) => {
-                    if (e.orderId !== {{ $order->id }}) return;
-                    this.status = e.toStatus;
-                    const idx = this.stages.indexOf(e.toStatus);
-                    if (idx !== -1) this.currentIndex = idx;
-                    this.isActive = ! ['collection', 'cancelled'].includes(e.toStatus);
-                    this.timestamps[e.toStatus] = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-                });
-            }
-        }"
-    >
-        <div class="flex items-center min-w-max">
-            @foreach ($stages as $i => $stage)
-                @php
-                    $canAdvance = $i === $lastReachedIndex + 1 && $isActiveOrder && auth()->user()?->can('orders.manage');
-                    $initialStageLabel = match (true) {
-                        $i < $lastReachedIndex || ($i === $lastReachedIndex && ! $isActiveOrder) => $stagePastLabels[$stage],
-                        $i === $lastReachedIndex && $isActiveOrder => $stageCurrentLabels[$stage],
-                        default => $stageLabels[$stage],
-                    };
-                @endphp
-                <div class="flex items-center {{ $loop->last ? '' : 'flex-1' }}">
-                    <div class="flex flex-col items-center text-center w-36 flex-none">
-                        @if ($canAdvance && $stage === 'wash')
-                            <button
-                                type="button"
-                                title="{{ $stageLabels[$stage] }}"
-                                @click="$dispatch('open-panel', 'select-washing-machine')"
-                                class="w-20 h-20 rounded-full bg-surface-2 text-ink-faint flex items-center justify-center border-2 border-dashed border-line-strong hover:border-accent hover:bg-accent-soft hover:text-accent-ink transition-colors cursor-pointer"
-                            >
-                                <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-8 !h-8" />
+{{-- Money and time at a glance --}}
+<div data-order-tiles class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+    <div class="rounded-2xl border border-line bg-surface shadow-sm p-4 min-w-0">
+        <div class="text-xs font-bold text-ink-muted">{{ $cycle ? 'Cycle total' : 'Order total' }}</div>
+        <div class="font-mono text-xl font-bold text-ink tabular-nums mt-0.5">GMD {{ number_format($grandTotal, 2) }}</div>
+        <div class="text-xs text-ink-muted">{{ $loadCount }} {{ Str::plural('piece', $loadCount) }} · {{ $packageCount }} {{ Str::plural('package', $packageCount) }}</div>
+    </div>
+    <div class="rounded-2xl border border-line bg-surface shadow-sm p-4 min-w-0">
+        <div class="text-xs font-bold text-success">Paid so far</div>
+        <div class="font-mono text-xl font-bold text-success tabular-nums mt-0.5">GMD {{ number_format($combinedPaid, 2) }}</div>
+        <div class="text-xs text-ink-muted">{{ $order->payments->count() }} {{ Str::plural('payment', $order->payments->count()) }}{{ $cycle ? ' on this order' : '' }}</div>
+    </div>
+    @if ($combinedDue > 0)
+        <div data-tile-due class="rounded-2xl border border-red-200 bg-red-50 dark:border-critical dark:bg-critical-soft shadow-sm p-4 min-w-0">
+            <div class="text-xs font-bold text-critical">Balance due</div>
+            <div class="font-mono text-xl font-bold text-critical tabular-nums mt-0.5">GMD {{ number_format($combinedDue, 2) }}</div>
+            <div class="text-xs text-ink-muted">{{ $order->status === 'collection' ? 'still owed' : ($order->order_source === 'walk_in' ? 'must be paid before pickup' : 'on this subscription') }}</div>
+        </div>
+    @else
+        <div data-tile-due class="rounded-2xl border border-green-200 bg-green-50 dark:border-success dark:bg-success-soft shadow-sm p-4 min-w-0">
+            <div class="text-xs font-bold text-success">Payment</div>
+            <div class="text-xl font-extrabold text-success mt-0.5">Paid in full</div>
+            <div class="text-xs text-ink-muted">nothing left to pay</div>
+        </div>
+    @endif
+    <div class="rounded-2xl border border-line bg-surface shadow-sm p-4 min-w-0">
+        @if ($order->status === 'collection' && isset($stageTimestamps['collection']))
+            <div class="text-xs font-bold text-ink-muted">Collected</div>
+            <div class="font-mono text-xl font-bold text-ink mt-0.5">{{ $stageTimestamps['collection']->format('M j, H:i') }}</div>
+            <div class="text-xs text-ink-muted truncate">by {{ $order->collectedByDisplayName() ?? '—' }}</div>
+        @elseif ($order->status === 'cancelled')
+            <div class="text-xs font-bold text-critical">Cancelled</div>
+            <div class="text-xl font-extrabold text-critical mt-0.5">No work left</div>
+            <div class="text-xs text-ink-muted truncate">{{ $order->cancellation_reason ?: 'No reason given' }}</div>
+        @elseif ($estReady)
+            <div class="text-xs font-bold text-ink-muted">Est. ready</div>
+            <div class="font-mono text-xl font-bold text-ink mt-0.5">{{ $estReady->format($estReady->isToday() ? 'H:i' : 'M j, H:i') }}</div>
+            <div class="text-xs {{ $estReady->isPast() && $order->status !== 'completed' ? 'text-critical font-bold' : 'text-ink-muted' }}">{{ $order->status === 'completed' ? 'ready now' : ($estReady->isPast() ? 'running late' : $estReady->diffForHumans(['parts' => 2, 'short' => true])) }}</div>
+        @else
+            <div class="text-xs font-bold text-ink-muted">Stage</div>
+            <div class="text-xl font-extrabold text-ink mt-0.5">{{ $statusNames[$order->status] ?? ucfirst($order->status) }}</div>
+            <div class="text-xs text-ink-muted">since {{ ($stageTimestamps[$order->status] ?? $order->created_at)->format('M j, H:i') }}</div>
+        @endif
+    </div>
+</div>
+
+{{-- Progress: one step per stage; the next one is clickable. --}}
+<div
+    data-order-progress
+    class="bg-surface border border-line rounded-2xl px-6 pt-6 pb-5 mb-5 shadow-sm overflow-x-auto"
+    x-data="{
+        status: @js($order->status),
+        stages: @js($stages),
+        currentIndex: @js($lastReachedIndex),
+        isActive: @js($isActiveOrder),
+        timestamps: @js(collect($stageTimestamps)->map(fn ($t) => $t->format('M d, g:i A'))),
+        futureLabels: @js($stageLabels),
+        currentLabels: @js($stageCurrentLabels),
+        pastLabels: @js($stagePastLabels),
+        {{-- The stage just reached: its circle plays the dots-join animation once. --}}
+        joining: null,
+        join(stage) {
+            this.joining = null;
+            this.$nextTick(() => {
+                this.joining = stage;
+                clearTimeout(this.joinTimer);
+                this.joinTimer = setTimeout(() => this.joining = null, 3400);
+            });
+        },
+        labelFor(i, stage) {
+            if (i < this.currentIndex || (i === this.currentIndex && !this.isActive)) return this.pastLabels[stage];
+            if (i === this.currentIndex && this.isActive) return this.currentLabels[stage];
+            return this.futureLabels[stage];
+        },
+        init() {
+            @if (in_array(session('advanced_to'), $stages, true))
+                this.join(@js(session('advanced_to')));
+            @endif
+            window.Echo.private('orders').listen('.order.status-changed', (e) => {
+                if (e.orderId !== {{ $order->id }}) return;
+                if (e.toStatus !== this.status && this.stages.includes(e.toStatus)) this.join(e.toStatus);
+                this.status = e.toStatus;
+                const idx = this.stages.indexOf(e.toStatus);
+                if (idx !== -1) this.currentIndex = idx;
+                this.isActive = ! ['collection', 'cancelled'].includes(e.toStatus);
+                this.timestamps[e.toStatus] = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            });
+        }
+    }"
+>
+    <div class="flex items-start min-w-max">
+        @foreach ($stages as $i => $stage)
+            @php
+                $canAdvance = $i === $lastReachedIndex + 1 && $isActiveOrder && auth()->user()?->can('orders.manage');
+                $initialStageLabel = match (true) {
+                    $i < $lastReachedIndex || ($i === $lastReachedIndex && ! $isActiveOrder) => $stagePastLabels[$stage],
+                    $i === $lastReachedIndex && $isActiveOrder => $stageCurrentLabels[$stage],
+                    default => $stageLabels[$stage],
+                };
+                // Each stage keeps its own colour on its icon and label, so the
+                // icon matches what it says: Received blue, Washing violet,
+                // Completed green, Collected teal. Stages not reached yet stay grey.
+                $tone = [
+                    'received' => ['icon' => 'text-accent-ink', 'bg' => 'bg-accent-soft', 'ring' => 'ring-accent', 'border' => 'border-accent', 'hover' => 'hover:bg-accent-soft'],
+                    'wash' => ['icon' => 'text-violet-600 dark:text-violet-300', 'bg' => 'bg-violet-100 dark:bg-violet-950', 'ring' => 'ring-violet-500', 'border' => 'border-violet-500', 'hover' => 'hover:bg-violet-100 dark:hover:bg-violet-950'],
+                    'completed' => ['icon' => 'text-success', 'bg' => 'bg-success-soft', 'ring' => 'ring-success', 'border' => 'border-success', 'hover' => 'hover:bg-success-soft'],
+                    'collection' => ['icon' => 'text-teal-600 dark:text-teal-300', 'bg' => 'bg-teal-100 dark:bg-teal-950', 'ring' => 'ring-teal-500', 'border' => 'border-teal-500', 'hover' => 'hover:bg-teal-100 dark:hover:bg-teal-950'],
+                ][$stage];
+                $nextCircle = 'w-[68px] h-[68px] rounded-full bg-surface '.$tone['icon'].' flex items-center justify-center border-2 border-dashed '.$tone['border'].' '.$tone['hover'].' transition-colors cursor-pointer';
+            @endphp
+            <div class="flex items-start {{ $loop->last ? '' : 'flex-1' }}">
+                <div class="flex flex-col items-center text-center w-36 flex-none">
+                    <div class="relative" :class="joining === '{{ $stage }}' && 'stage-join-pop'">
+                    <template x-if="joining === '{{ $stage }}'">
+                        @php
+                            // Colours the dots walk through around the ring, and the
+                            // ring's gradient: blue → violet → pink → amber → green → teal.
+                            $joinColours = ['#2563eb', '#7c3aed', '#db2777', '#f59e0b', '#16a34a', '#0d9488'];
+                        @endphp
+                        <span data-stage-join class="stage-join" aria-hidden="true">
+                            @for ($dot = 0; $dot < 12; $dot++)
+                                <i style="--a: {{ $dot * 30 }}deg; --d: {{ $dot * 70 }}ms; --c: {{ $joinColours[$dot % 6] }}"></i>
+                            @endfor
+                            <svg viewBox="0 0 96 96">
+                                <defs>
+                                    <linearGradient id="join-ring-{{ $stage }}" x1="0" y1="0" x2="1" y2="1">
+                                        @foreach ($joinColours as $n => $colour)
+                                            <stop offset="{{ round($n / (count($joinColours) - 1) * 100) }}%" stop-color="{{ $colour }}" />
+                                        @endforeach
+                                    </linearGradient>
+                                </defs>
+                                <circle cx="48" cy="48" r="41" stroke="url(#join-ring-{{ $stage }})" />
+                            </svg>
+                        </span>
+                    </template>
+                    @if ($canAdvance && $stage === 'wash')
+                        <button type="button" title="{{ $stageLabels[$stage] }}" @click="$dispatch('open-panel', 'select-washing-machine')" class="{{ $nextCircle }}">
+                            <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-7 !h-7" />
+                        </button>
+                    @elseif ($canAdvance && $stage === 'collection')
+                        <button type="button" title="Record Collection" @click="$dispatch('open-panel', 'record-collection')" class="{{ $nextCircle }}">
+                            <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-7 !h-7" />
+                        </button>
+                    @elseif ($canAdvance)
+                        <form method="POST" action="{{ route('orders.advance', $order) }}" title="{{ $stageLabels[$stage] }}">
+                            @csrf
+                            <button type="submit" class="{{ $nextCircle }}">
+                                <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-7 !h-7" />
                             </button>
-                        @elseif ($canAdvance && $stage === 'collection')
-                            <button
-                                type="button"
-                                title="Record Collection"
-                                @click="$dispatch('open-panel', 'record-collection')"
-                                class="w-20 h-20 rounded-full bg-surface-2 text-ink-faint flex items-center justify-center border-2 border-dashed border-line-strong hover:border-accent hover:bg-accent-soft hover:text-accent-ink transition-colors cursor-pointer"
-                            >
-                                <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-8 !h-8" />
-                            </button>
-                        @elseif ($canAdvance)
-                            <form method="POST" action="{{ route('orders.advance', $order) }}" title="{{ $stageLabels[$stage] }}">
-                                @csrf
-                                <button
-                                    type="submit"
-                                    class="w-20 h-20 rounded-full bg-surface-2 text-ink-faint flex items-center justify-center border-2 border-dashed border-line-strong hover:border-accent hover:bg-accent-soft hover:text-accent-ink transition-colors cursor-pointer"
-                                >
-                                    <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-8 !h-8" />
-                                </button>
-                            </form>
-                        @else
-                            <span
-                                class="w-20 h-20 rounded-full flex items-center justify-center relative transition-all duration-500 ease-out motion-reduce:transition-none"
-                                :class="({{ $i }} < currentIndex || ({{ $i }} === currentIndex && !isActive)) ? 'bg-success-soft text-success' : (({{ $i }} === currentIndex && isActive) ? 'bg-accent-soft text-accent-ink ring-2 ring-accent animate-ring-pulse' : 'bg-surface-2 text-ink-faint')"
-                            >
-                                <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-8 !h-8" />
-                            </span>
-                        @endif
-
-                        <div
-                            class="text-xs font-semibold mt-2.5 transition-colors duration-500 ease-out motion-reduce:transition-none"
-                            :class="({{ $i }} < currentIndex || ({{ $i }} === currentIndex && !isActive)) ? 'text-ink' : (({{ $i }} === currentIndex && isActive) ? 'text-accent-ink' : 'text-ink-faint')"
-                            x-text="labelFor({{ $i }}, '{{ $stage }}')"
-                        >{{ $initialStageLabel }}</div>
-
-                        <div
-                            class="text-[11px] text-ink-faint font-mono mt-1"
-                            x-show="timestamps['{{ $stage }}']"
-                            x-transition:enter="transition ease-out duration-300 delay-150"
-                            x-transition:enter-start="opacity-0 -translate-y-0.5"
-                            x-transition:enter-end="opacity-100 translate-y-0"
-                            x-text="timestamps['{{ $stage }}']"
-                        ></div>
-                        @if (! empty($stageChangedBy[$stage]))
-                            <div class="text-[11px] text-ink-faint mt-0.5">{{ $stage === 'collection' ? 'Collected from' : 'by' }} <span class="font-semibold text-ink">{{ $stageChangedBy[$stage] }}</span></div>
-                        @endif
-                        @if ($stage === 'wash' && isset($stageTimestamps['wash']) && $order->washingMachine)
-                            <div class="text-[11px] font-semibold text-ink mt-0.5">{{ $order->washingMachine->name }}</div>
-                        @endif
-                        @if ($stage === 'collection' && $order->status === 'collection')
-                            <div class="text-[11px] text-ink-faint mt-0.5">Collected by <span class="font-semibold text-ink">{{ $order->collectedByDisplayName() }}</span></div>
-                        @endif
-                        @unless ($stage === 'completed')
-                            <div
-                                class="text-[11px] text-accent-ink font-semibold mt-0.5"
-                                x-show="{{ $i }} === currentIndex && isActive"
-                                x-transition:enter="transition ease-out duration-300 delay-150"
-                                x-transition:enter-start="opacity-0 -translate-y-0.5"
-                                x-transition:enter-end="opacity-100 translate-y-0"
-                            >In Progress</div>
-                        @endunless
+                        </form>
+                    @else
+                        <span
+                            class="w-[68px] h-[68px] rounded-full flex items-center justify-center relative transition-all duration-500 ease-out motion-reduce:transition-none"
+                            data-stage-icon="{{ $stage }}"
+                            :class="({{ $i }} < currentIndex || ({{ $i }} === currentIndex && !isActive)) ? '{{ $tone['bg'] }} {{ $tone['icon'] }}' : (({{ $i }} === currentIndex && isActive) ? '{{ $tone['bg'] }} {{ $tone['icon'] }} ring-[3px] {{ $tone['ring'] }} animate-ring-pulse' : 'bg-surface-2 text-ink-faint')"
+                        >
+                            <x-nav-icon name="{{ $stageIcons[$stage] }}" class="!w-7 !h-7" />
+                        </span>
+                    @endif
                     </div>
 
-                    @unless ($loop->last)
-                        <div class="flex-1 h-0.5 -mt-[44px] rounded-full bg-line overflow-hidden">
-                            <div
-                                class="h-full bg-success transition-all duration-700 ease-in-out motion-reduce:transition-none"
-                                :class="({{ $i }} < currentIndex || ({{ $i }} === currentIndex && !isActive)) ? 'w-full' : 'w-0'"
-                            ></div>
-                        </div>
+                    <div
+                        class="text-[13px] font-extrabold mt-2.5 transition-colors duration-500 ease-out motion-reduce:transition-none"
+                        :class="({{ $i }} <= currentIndex || {{ $canAdvance ? 'true' : 'false' }}) ? '{{ $tone['icon'] }}' : 'text-ink-faint'"
+                        x-text="labelFor({{ $i }}, '{{ $stage }}')"
+                    >{{ $initialStageLabel }}</div>
+
+                    <div class="text-[11px] text-ink-muted font-mono mt-1" x-show="timestamps['{{ $stage }}']" x-transition.opacity x-text="timestamps['{{ $stage }}']"></div>
+                    @if (! empty($stageChangedBy[$stage]))
+                        <div class="text-xs text-ink-muted mt-0.5">{{ $stage === 'collection' ? 'Collected from' : 'by' }} <span class="font-semibold text-ink">{{ $stageChangedBy[$stage] }}</span></div>
+                    @endif
+                    @if ($stage === 'wash' && isset($stageTimestamps['wash']) && $order->washingMachine)
+                        <div class="text-xs font-semibold text-ink mt-0.5">{{ $order->washingMachine->name }}</div>
+                    @endif
+                    @if ($stage === 'collection' && $order->status === 'collection')
+                        <div class="text-xs text-ink-muted mt-0.5">Collected by <span class="font-semibold text-ink">{{ $order->collectedByDisplayName() }}</span></div>
+                    @endif
+                    @if ($canAdvance)
+                        <div class="text-xs font-bold text-accent-ink mt-0.5">Next step</div>
+                    @endif
+                    @unless ($stage === 'completed')
+                        <div class="text-xs text-accent-ink font-semibold mt-0.5" x-show="{{ $i }} === currentIndex && isActive" x-transition.opacity>In progress</div>
                     @endunless
                 </div>
-            @endforeach
-        </div>
+
+                @unless ($loop->last)
+                    <div class="flex-1 h-[3px] mt-[33px] rounded-full bg-line overflow-hidden">
+                        <div
+                            class="h-full bg-success transition-all duration-700 ease-in-out motion-reduce:transition-none"
+                            :class="({{ $i }} < currentIndex || ({{ $i }} === currentIndex && !isActive)) ? 'w-full' : 'w-0'"
+                        ></div>
+                    </div>
+                @endunless
+            </div>
+        @endforeach
     </div>
+</div>
 
-    <div class="grid grid-cols-1 {{ $order->washingMachine ? 'lg:grid-cols-3' : 'lg:grid-cols-2' }} gap-5 mb-5">
+<div class="flex flex-col gap-5">
+    {{-- Row: Work --}}
+    <x-dashboard-row title="Work" subtitle="Machine, details, pickup and damage" icon="washer" tone="navy" />
+    <div data-row-work class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch">
 
+        {{-- Handling --}}
+        <section class="{{ $card }}" data-card-handling>
+            <h3 class="{{ $cardTitle }}">
+                Handling
+                @if ($order->washingMachine)
+                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full {{ $machineState === 'washing' ? 'bg-accent-soft text-accent-ink' : 'bg-success-soft text-success' }}">{{ $machineState === 'washing' ? 'Running' : 'Finished' }}</span>
+                @else
+                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-pill-bg text-pill-ink">Not started</span>
+                @endif
+            </h3>
             @if ($order->washingMachine)
-                <div class="bg-surface border border-line rounded-2xl p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Handling</div>
-                        <span class="inline-flex items-center font-mono text-xs font-semibold px-2.5 py-1 rounded-full {{ $machineState === 'washing' ? 'bg-accent-soft text-accent-ink' : 'bg-success-soft text-success' }}">{{ $machineState === 'washing' ? 'Running' : 'Finished' }}</span>
-                    </div>
-
-                    <div class="flex justify-center mb-4">
-                        <x-machine-illustration :status="$machineState" :name="$order->washingMachine->name" :size="96" :interactive="true" />
-                    </div>
-
-                    <div class="text-center mb-4">
-                        <div class="font-semibold text-ink text-sm">{{ $order->washingMachine->name }}</div>
-                        <div class="text-xs text-ink-muted mt-0.5">
+                <div class="flex items-center gap-4 p-3 rounded-xl bg-surface-2">
+                    <x-machine-illustration :status="$machineState" :name="$order->washingMachine->name" :size="64" :interactive="true" />
+                    <div class="min-w-0">
+                        <div class="font-extrabold text-ink">{{ $order->washingMachine->name }}</div>
+                        <div class="text-xs text-ink-muted">
                             @if ($machineState === 'washing' && $washStartedAt)
                                 Started {{ $washStartedAt->format('g:i A') }}
                             @elseif ($washDuration)
@@ -390,371 +504,263 @@
                             @endif
                         </div>
                     </div>
-
-                    <dl class="space-y-2 text-sm">
-                        <div class="flex justify-between">
-                            <dt class="text-ink-muted">Customer</dt>
-                            <dd class="text-ink font-medium">{{ $order->customer->full_name }}</dd>
-                        </div>
-                        <div class="flex justify-between">
-                            <dt class="text-ink-muted">Machine</dt>
-                            <dd class="text-ink font-mono text-xs">{{ $order->washingMachine->name }}</dd>
-                        </div>
-                        @if (! empty($stageChangedBy['wash']))
-                            <div class="flex justify-between">
-                                <dt class="text-ink-muted">Washed by</dt>
-                                <dd class="text-ink font-mono text-xs">{{ $stageChangedBy['wash'] }}</dd>
-                            </div>
-                        @endif
-                        <div class="flex justify-between">
-                            <dt class="text-ink-muted">Load</dt>
-                            <dd class="text-ink font-mono text-xs">{{ $loadCount }} {{ Str::plural('piece', $loadCount) }}</dd>
-                        </div>
-                        @if ($washDuration)
-                            <div class="flex justify-between">
-                                <dt class="text-ink-muted">Duration</dt>
-                                <dd class="text-ink font-mono text-xs">{{ $washDuration }}</dd>
-                            </div>
-                        @endif
-                    </dl>
                 </div>
+            @else
+                <p class="p-3 rounded-xl bg-surface-2 text-sm text-ink-muted">The machine is picked when the wash starts.</p>
             @endif
+            <dl class="space-y-2 text-sm">
+                @if (! empty($stageChangedBy['wash']))
+                    <div class="flex justify-between gap-3"><dt class="text-ink-muted">Washed by</dt><dd class="font-semibold text-ink">{{ $stageChangedBy['wash'] }}</dd></div>
+                @endif
+                <div class="flex justify-between gap-3"><dt class="text-ink-muted">Load</dt><dd class="font-mono font-semibold text-ink">{{ $loadCount }} {{ Str::plural('piece', $loadCount) }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-ink-muted">Duration</dt><dd class="font-mono font-semibold text-ink">{{ $washDuration ?? '—' }}</dd></div>
+            </dl>
+        </section>
 
-            <div class="bg-surface border border-line rounded-2xl p-6">
-                <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold mb-4">Order Details</div>
-
-                <div class="space-y-2 text-sm mb-5">
-                    <div class="flex justify-between">
-                        <dt class="text-ink-muted">Customer</dt>
-                        <dd class="text-ink font-medium"><a href="{{ route('customers.show', $order->customer) }}" class="hover:text-accent-ink hover:underline">{{ $order->customer->full_name }}</a></dd>
-                    </div>
-                    <div class="flex justify-between">
-                        <dt class="text-ink-muted">Source</dt>
-                        <dd class="text-ink">{{ $order->order_source === 'walk_in' ? 'Walk-in' : 'Subscription' }}</dd>
-                    </div>
-                    <div class="flex justify-between items-center">
-                        <dt class="text-ink-muted">Created by</dt>
+        {{-- Order details --}}
+        <section class="{{ $card }}" data-card-details>
+            <h3 class="{{ $cardTitle }}">Order details</h3>
+            <dl class="space-y-2 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-ink-muted">Customer</dt><dd class="font-semibold"><a href="{{ route('customers.show', $order->customer) }}" class="text-accent-ink hover:underline">{{ $order->customer->full_name }}</a></dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-ink-muted">Source</dt><dd class="font-semibold text-ink">{{ $order->order_source === 'walk_in' ? 'Walk-in' : 'Subscription' }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-ink-muted">Created by</dt><dd class="font-semibold text-ink">{{ $order->creator?->name ?? '—' }}</dd></div>
+                <div class="flex justify-between gap-3"><dt class="text-ink-muted">Created</dt><dd class="font-mono text-[13px] text-ink">{{ $order->created_at->format('Y-m-d H:i') }}</dd></div>
+                @if ($assignmentEnabled)
+                    <div class="flex justify-between gap-3 items-center"><dt class="text-ink-muted">Assigned to</dt>
                         <dd>
-                            @if ($order->creator)
-                                <span class="inline-flex items-center gap-2">
-                                    <span class="w-6 h-6 rounded-full bg-pill-bg text-pill-ink flex items-center justify-center text-xs font-bold flex-none">
-                                        {{ Str::substr($order->creator->name, 0, 1) }}
-                                    </span>
-                                    <span class="text-ink font-medium">{{ $order->creator->name }}</span>
-                                </span>
+                            @if ($order->assignedTo)
+                                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-accent-soft text-accent-ink">{{ $order->assignedTo->name }}</span>
                             @else
-                                <span class="text-ink">—</span>
+                                <span class="text-ink-faint">Unassigned</span>
                             @endif
                         </dd>
                     </div>
-                    <div class="flex justify-between">
-                        <dt class="text-ink-muted">Created</dt>
-                        <dd class="text-ink font-mono text-xs">{{ $order->created_at->format('Y-m-d H:i') }}</dd>
-                    </div>
+                @endif
+                @if (! $order->isTerminal() && $estReady)
+                    <div class="flex justify-between gap-3"><dt class="text-ink-muted">Est. ready</dt><dd class="font-mono text-[13px] text-ink">{{ $estReady->format('Y-m-d H:i') }}</dd></div>
+                @endif
+            </dl>
+
+            @if ($order->notes && $order->notes !== 'None')
+                <div class="flex items-start gap-2 bg-critical-soft text-critical rounded-xl p-3 text-sm font-semibold leading-relaxed">
+                    <x-nav-icon name="alert" class="w-4 h-4 flex-none mt-0.5" />
+                    <span>{{ $order->notes }}</span>
                 </div>
+            @else
+                <p class="text-ink-faint text-xs">No notes for this order.</p>
+            @endif
 
-                @if ($assignmentEnabled || $order->washingMachine || (! $order->isTerminal() && \App\Models\Setting::get('laundry.default_turnaround_hours')))
-                    <div class="space-y-2 text-sm mb-5">
-                        <div class="text-[11px] font-bold text-ink-faint uppercase tracking-wide mb-1.5">Handling</div>
-                        @if ($assignmentEnabled)
-                            <div class="flex justify-between items-center">
-                                <dt class="text-ink-muted">Assigned to</dt>
-                                <dd>
-                                    @if ($order->assignedTo)
-                                        <span class="inline-flex items-center gap-2">
-                                            <span class="w-6 h-6 rounded-full bg-accent-soft text-accent-ink flex items-center justify-center text-xs font-bold flex-none">
-                                                {{ Str::substr($order->assignedTo->name, 0, 1) }}
-                                            </span>
-                                            <span class="text-ink font-medium">{{ $order->assignedTo->name }}</span>
-                                        </span>
-                                    @else
-                                        <span class="text-ink-faint">Unassigned</span>
-                                    @endif
-                                </dd>
-                            </div>
-                        @endif
-                        @if ($order->washingMachine)
-                            <div class="flex justify-between">
-                                <dt class="text-ink-muted">Washing machine</dt>
-                                <dd class="text-ink font-mono text-xs">{{ $order->washingMachine->name }}</dd>
-                            </div>
-                        @endif
-                        @if (! $order->isTerminal() && ($turnaroundHours = \App\Models\Setting::get('laundry.default_turnaround_hours')))
-                            <div class="flex justify-between">
-                                <dt class="text-ink-muted">Est. ready</dt>
-                                <dd class="text-ink font-mono text-xs">{{ $order->created_at->copy()->addHours((int) $turnaroundHours)->format('Y-m-d H:i') }}</dd>
-                            </div>
-                        @endif
-                    </div>
-                @endif
-
-                <div class="mb-5">
-                    @if ($order->notes && $order->notes !== 'None')
-                        <div class="flex items-start gap-2 bg-critical-soft text-critical rounded-xl p-3 text-sm font-medium leading-relaxed">
-                            <x-nav-icon name="alert" class="w-4 h-4 flex-none mt-0.5" />
-                            <span>{{ $order->notes }}</span>
-                        </div>
-                    @else
-                        <div class="text-ink-faint text-xs">No notes for this order.</div>
-                    @endif
+            @if ($order->status === 'cancelled' && $order->cancellation_reason)
+                <div class="text-sm rounded-xl bg-surface-2 p-3">
+                    <div class="text-ink-muted text-xs font-bold mb-0.5">Cancellation reason</div>
+                    <div class="text-ink">{{ $order->cancellation_reason }}</div>
                 </div>
+            @endif
 
-                @if ($order->status === 'cancelled' && $order->cancellation_reason)
-                    <div class="text-sm mb-5">
-                        <dt class="text-ink-muted mb-1">Cancellation reason</dt>
-                        <dd class="text-ink">{{ $order->cancellation_reason }}</dd>
-                    </div>
-                @endif
+            @if ($order->receipt)
+                <a href="{{ route('orders.receipt', $order) }}" target="_blank" class="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-surface-2 hover:bg-accent-soft transition-colors">
+                    <span class="font-mono text-xs text-ink-muted">{{ $order->receipt->receipt_number }}</span>
+                    <span class="inline-flex items-center gap-1.5 font-bold text-accent-ink text-sm"><x-nav-icon name="receipt" class="w-3.5 h-3.5" /> Print receipt</span>
+                </a>
+            @endif
 
-                @if ($order->receipt)
-                    <a href="{{ route('orders.receipt', $order) }}" target="_blank" class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface-2 hover:bg-accent-soft transition-colors group">
-                        <span class="font-mono text-xs text-ink-faint">{{ $order->receipt->receipt_number }}</span>
-                        <span class="inline-flex items-center gap-1.5 font-semibold text-accent-ink text-sm">
-                            <x-nav-icon name="receipt" class="w-3.5 h-3.5" />
-                            Print Receipt
-                        </span>
-                    </a>
-                @endif
+            @can('orders.manage')
+                @unless ($order->isTerminal())
+                    <div class="mt-auto pt-1" x-data="{ cancelling: @js($errors->hasAny(['refund_method', 'cancellation_reason'])) }">
+                        <button type="button" x-show="! cancelling" @click="cancelling = true" class="w-full h-10 rounded-lg border border-red-200 dark:border-critical bg-surface text-critical text-sm font-bold hover:bg-critical-soft">
+                            Cancel order
+                        </button>
 
-                @can('orders.manage')
-                    @unless ($order->isTerminal())
-                        <div class="mt-5 pt-5 border-t border-line space-y-3" x-data="{ cancelling: @js($errors->hasAny(['refund_method', 'cancellation_reason'])) }">
-                            @if ($nextIsWashing)
-                                <button type="button" @click="$dispatch('open-panel', 'select-washing-machine')" class="w-full inline-flex items-center justify-center px-4 py-3 bg-accent rounded-xl text-white text-sm font-semibold hover:opacity-90 transition-opacity">
-                                    {{ $stageLabels['wash'] }}
-                                </button>
-                            @elseif ($nextIsCollection)
-                                <button type="button" @click="$dispatch('open-panel', 'record-collection')" class="w-full inline-flex items-center justify-center px-4 py-3 bg-accent rounded-xl text-white text-sm font-semibold hover:opacity-90 transition-opacity">
-                                    Record Collection
-                                </button>
-                            @else
-                                <form method="POST" action="{{ route('orders.advance', $order) }}">
-                                    @csrf
-                                    <button type="submit" class="w-full inline-flex items-center justify-center px-4 py-3 bg-accent rounded-xl text-white text-sm font-semibold hover:opacity-90 transition-opacity">
-                                        {{ $order->nextStatus() === 'completed' ? 'Mark as Completed' : $stageLabels[$order->nextStatus()] }}
-                                    </button>
-                                </form>
-                            @endif
+                        @php $paidOnOrder = $order->amountPaid(); @endphp
+                        <form x-show="cancelling" x-cloak method="POST" action="{{ route('orders.cancel', $order) }}" class="space-y-2.5 p-3 rounded-xl bg-red-50 border border-red-200 dark:bg-critical-soft dark:border-critical">
+                            @csrf
+                            <label for="cancellation_reason" class="block text-sm font-bold text-ink">Reason for cancelling</label>
+                            <input id="cancellation_reason" type="text" name="cancellation_reason" value="{{ old('cancellation_reason') }}" placeholder="e.g. Customer changed their mind" class="w-full h-10 bg-surface border-line-strong rounded-lg text-sm" required>
+                            @error('cancellation_reason') <p class="text-xs text-critical">{{ $message }}</p> @enderror
 
-                            <button type="button" @click="cancelling = !cancelling" class="w-full text-xs text-critical hover:underline">
-                                Cancel order
-                            </button>
-
-                            @php $paidOnOrder = $order->amountPaid(); @endphp
-                            <form x-show="cancelling" x-cloak method="POST" action="{{ route('orders.cancel', $order) }}" class="space-y-2">
-                                @csrf
-                                <input type="text" name="cancellation_reason" value="{{ old('cancellation_reason') }}" placeholder="Reason for cancellation" class="w-full bg-surface border-line-strong rounded-lg shadow-sm text-sm" required>
-                                @error('cancellation_reason') <p class="text-xs text-critical">{{ $message }}</p> @enderror
-
-                                {{-- Money already paid must go back: cash or store credit. --}}
-                                @if ($paidOnOrder > 0)
-                                    <div class="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
-                                        <p class="text-xs font-semibold text-amber-700">GMD {{ number_format($paidOnOrder, 2) }} has been paid. How should it go back?</p>
-                                        <label class="flex items-center gap-2 text-sm text-ink cursor-pointer">
-                                            <input type="radio" name="refund_method" value="cash" class="text-accent focus:ring-accent" @checked(old('refund_method') === 'cash') required>
-                                            Refund in cash
-                                        </label>
-                                        <label class="flex items-center gap-2 text-sm text-ink cursor-pointer">
-                                            <input type="radio" name="refund_method" value="store_credit" class="text-accent focus:ring-accent" @checked(old('refund_method') === 'store_credit')>
-                                            Add to their store credit
-                                        </label>
-                                        @if ($order->payments->sum('credit_applied') > 0)
-                                            <p class="text-[11px] text-ink-muted">Any part they paid with store credit always goes back as store credit.</p>
-                                        @endif
-                                        @error('refund_method') <p class="text-xs text-critical">{{ $message }}</p> @enderror
-                                    </div>
+                            {{-- Money already paid must go back: cash or store credit. --}}
+                            @if ($paidOnOrder > 0)
+                                <p class="text-sm font-bold text-amber-800 dark:text-amber-200">GMD {{ number_format($paidOnOrder, 2) }} has been paid. How should it go back?</p>
+                                <label class="flex items-center gap-2 text-sm text-ink cursor-pointer">
+                                    <input type="radio" name="refund_method" value="cash" class="text-accent focus:ring-accent" @checked(old('refund_method') === 'cash') required>
+                                    Refund in cash
+                                </label>
+                                <label class="flex items-center gap-2 text-sm text-ink cursor-pointer">
+                                    <input type="radio" name="refund_method" value="store_credit" class="text-accent focus:ring-accent" @checked(old('refund_method') === 'store_credit')>
+                                    Add to their store credit
+                                </label>
+                                @if ($order->payments->sum('credit_applied') > 0)
+                                    <p class="text-[11px] text-ink-muted">Any part they paid with store credit always goes back as store credit.</p>
                                 @endif
+                                @error('refund_method') <p class="text-xs text-critical">{{ $message }}</p> @enderror
+                            @endif
 
-                                <button type="submit" class="w-full inline-flex items-center justify-center px-4 py-2 bg-critical-soft text-critical rounded-lg text-sm font-semibold">
-                                    Confirm cancellation
-                                </button>
-                            </form>
-                        </div>
-                    @endunless
-                @endcan
-            </div>
-
-            <div class="flex flex-col gap-5 h-full">
-                <div class="bg-surface border border-line rounded-2xl p-6 flex-1 flex flex-col">
-                    <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold mb-3">Collection</div>
-                    @if ($order->collected_by_type)
-                        <dl class="space-y-2 text-sm">
-                            <div class="flex justify-between">
-                                <dt class="text-ink-muted">Collected by</dt>
-                                <dd class="text-ink font-medium text-right">
-                                    {{ $order->collected_by_type === 'customer' ? $order->customer->full_name : $order->collected_by_name }}
-                                </dd>
+                            <div class="flex gap-2">
+                                <button type="button" @click="cancelling = false" class="h-10 px-3 rounded-lg border border-line-strong bg-surface text-sm font-bold text-ink">Keep order</button>
+                                <button type="submit" class="flex-1 h-10 rounded-lg bg-critical text-white text-sm font-bold hover:opacity-90">Confirm cancellation</button>
                             </div>
-                            @if ($order->collected_by_type === 'other' && $order->collected_by_phone)
-                                <div class="flex justify-between">
-                                    <dt class="text-ink-muted">Phone</dt>
-                                    <dd class="text-ink font-mono text-xs">{{ $order->collected_by_phone }}</dd>
-                                </div>
-                            @endif
-                            @if (isset($stageTimestamps['collection']))
-                                <div class="flex justify-between">
-                                    <dt class="text-ink-muted">Collected</dt>
-                                    <dd class="text-ink font-mono text-xs">{{ $stageTimestamps['collection']->format('Y-m-d g:i A') }}</dd>
-                                </div>
-                            @endif
-                        </dl>
-                    @else
-                        <p class="text-ink-faint text-sm">Not yet collected.</p>
-                    @endif
-                </div>
-
-                <div class="bg-surface border border-line rounded-2xl p-6 flex-1 flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Damage Reports</div>
-                        @can('damage.report')
-                            @if ($order->status !== 'cancelled')
-                                <button type="button" @click="$dispatch('open-panel', 'report-damage')" title="Report damage" aria-label="Report damage" class="w-8 h-8 rounded-lg bg-critical-soft text-critical flex items-center justify-center hover:bg-critical hover:text-white transition-colors">
-                                    <x-nav-icon name="alert" class="w-3.5 h-3.5" />
-                                </button>
-                            @endif
-                        @endcan
+                        </form>
                     </div>
-                    @forelse ($order->damageRecords as $damage)
-                        <a href="{{ route('damage.show', $damage) }}" class="flex items-center justify-between gap-3 py-2 px-1.5 rounded-lg hover:bg-surface-2 transition-colors {{ ! $loop->last ? 'mb-1' : '' }}">
-                            <span class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-8 h-8 rounded-lg bg-critical-soft text-critical flex items-center justify-center flex-none">
-                                    <x-nav-icon name="alert" class="w-4 h-4" />
-                                </span>
-                                <span class="min-w-0">
-                                    <span class="block text-sm font-semibold text-ink truncate">{{ $damage->damageType->name ?? '—' }}</span>
-                                    @if ($damage->item_description)
-                                        <span class="block text-xs text-ink-faint truncate">{{ $damage->item_description }}</span>
-                                    @endif
-                                    @if ($damage->resolution)
-                                        <span class="block text-xs text-success truncate">Resolved: {{ ucfirst(str_replace('_', ' ', $damage->resolution->resolution_type)) }}</span>
-                                    @endif
-                                </span>
-                            </span>
-                            <x-status-pill :status="$damage->status" />
-                        </a>
-                    @empty
-                        <p class="text-ink-faint text-sm">None reported.</p>
-                    @endforelse
-                </div>
-            </div>
+                @endunless
+            @endcan
+        </section>
 
-    </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-            <div class="bg-surface border border-line rounded-2xl p-6">
-                <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold mb-4">Line Items</div>
-                @foreach ($order->packageLines as $line)
-                    <div class="border border-line rounded-xl p-4 mb-3 last:mb-0">
-                        <div class="mb-2">
-                            <span class="font-semibold text-ink">{{ $line->package_name_snapshot }} × {{ $line->quantity }}</span>
-                        </div>
-                        @if ($line->clothesLines->isNotEmpty())
-                            <div class="flex flex-wrap gap-1.5">
-                                @foreach ($line->clothesLines as $clothes)
-                                    <span class="inline-flex items-center bg-pill-bg text-pill-ink font-mono text-xs px-2.5 py-1 rounded-full">
-                                        {{ $clothes->item_name_snapshot }} × {{ $clothes->quantity }}
-                                        @if ($clothes->is_extra) <span class="ml-1 text-accent-ink">(extra)</span> @endif
-                                    </span>
-                                @endforeach
-                            </div>
+        {{-- Collection + Damage, stacked --}}
+        <div class="flex flex-col gap-4 md:col-span-2 xl:col-span-1">
+            <section class="{{ $card }} flex-1" data-card-collection>
+                <h3 class="{{ $cardTitle }}">Collection</h3>
+                @if ($order->collected_by_type)
+                    <dl class="space-y-2 text-sm">
+                        <div class="flex justify-between gap-3"><dt class="text-ink-muted">Collected by</dt><dd class="font-semibold text-ink text-right">{{ $order->collected_by_type === 'customer' ? $order->customer->full_name : $order->collected_by_name }}</dd></div>
+                        @if ($order->collected_by_type === 'other' && $order->collected_by_phone)
+                            <div class="flex justify-between gap-3"><dt class="text-ink-muted">Phone</dt><dd class="font-mono text-[13px] text-ink">{{ $order->collected_by_phone }}</dd></div>
                         @endif
-                    </div>
-                @endforeach
+                        @if (isset($stageTimestamps['collection']))
+                            <div class="flex justify-between gap-3"><dt class="text-ink-muted">Collected</dt><dd class="font-mono text-[13px] text-ink">{{ $stageTimestamps['collection']->format('Y-m-d g:i A') }}</dd></div>
+                        @endif
+                    </dl>
+                @else
+                    <p class="text-sm text-ink-muted">
+                        Not collected yet.
+                        {{ $order->status === 'completed' ? 'Ready — waiting for the customer.' : ($order->status === 'cancelled' ? '' : 'It can be collected once it is ready.') }}
+                    </p>
+                @endif
+            </section>
 
-                <div class="border-t border-line mt-5 pt-5 space-y-2 text-sm">
-                    @if ($cycle)
-                        <div class="flex justify-between text-ink-muted"><span>Subscription Plan{{ $order->collection?->subscription?->subscriptionPackage?->name ? ' ('.$order->collection->subscription->subscriptionPackage->name.')' : '' }}</span><span class="font-mono tabular-nums">GMD {{ number_format($cycle->monthly_price_snapshot, 2) }}</span></div>
-                    @else
-                        <div class="flex justify-between text-ink-muted"><span>Subtotal</span><span class="font-mono tabular-nums">GMD {{ number_format($order->subtotal, 2) }}</span></div>
-                    @endif
-                    @if ($order->discount > 0)
-                        <div class="flex justify-between text-ink-muted"><span>Discount ({{ $order->discount_reason }})</span><span class="font-mono tabular-nums text-critical">− GMD {{ number_format($order->discount, 2) }}</span></div>
-                    @endif
-                    @if ($order->extra_charge > 0)
-                        <div class="flex justify-between text-ink-muted"><span>Extra charge{{ $order->extra_charge_reason ? ' ('.$order->extra_charge_reason.')' : '' }}</span><span class="font-mono tabular-nums text-ink">+ GMD {{ number_format($order->extra_charge, 2) }}</span></div>
-                    @endif
-                    @if ($order->cycle_overage_charge > 0)
-                        <div class="flex justify-between text-ink-muted"><span>Cycle overage charge</span><span class="font-mono tabular-nums text-ink">+ GMD {{ number_format($order->cycle_overage_charge, 2) }}</span></div>
-                    @endif
-                    <div class="flex justify-between items-baseline pt-3 mt-1 border-t border-line">
-                        <span class="font-bold text-ink">{{ $cycle ? 'Cycle Total' : 'Total' }}</span>
-                        <span class="font-mono tabular-nums text-accent-ink text-2xl font-bold">GMD {{ number_format($grandTotal, 2) }}</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="bg-surface border border-line rounded-2xl p-6">
-                <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
-                    <div class="flex items-center gap-2.5">
-                        <div class="font-mono text-xs uppercase tracking-wide text-ink font-bold">Payments</div>
-                        <x-status-pill :status="$paymentStatus" />
-                    </div>
-                    @can('payments.manage')
-                        @if ($payableDue > 0)
-                            <x-panel-trigger panel="record-payment">Record Payment</x-panel-trigger>
+            <section class="{{ $card }} flex-1" data-card-damage>
+                <h3 class="{{ $cardTitle }} justify-between">
+                    Damage reports
+                    @can('damage.report')
+                        @if ($order->status !== 'cancelled')
+                            <button type="button" @click="$dispatch('open-panel', 'report-damage')" title="Report damage" aria-label="Report damage" class="w-9 h-9 rounded-lg bg-critical-soft text-critical flex items-center justify-center hover:bg-critical hover:text-white transition-colors">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            </button>
                         @endif
                     @endcan
-                </div>
-
-                @if ($order->order_source === 'subscription')
-                    <div class="flex items-center justify-between gap-2 mb-4 p-3 rounded-xl bg-accent-soft text-sm">
-                        <span class="inline-flex items-center gap-1.5 text-accent-ink font-semibold">
-                            <x-nav-icon name="repeat" class="w-3.5 h-3.5" />
-                            Subscription cycle
-                        </span>
-                        @if ($cycle)
-                            @if ($cycle->isPaid())
-                                <span class="font-mono text-xs text-success font-semibold">Cycle payment completed</span>
-                            @else
-                                <a href="{{ route('subscriptions.show', $order->collection->subscription) }}" class="font-mono text-xs text-critical font-semibold hover:underline">
-                                    Cycle balance due: GMD {{ number_format($cycle->balanceDue(), 2) }}
-                                </a>
+                </h3>
+                @forelse ($order->damageRecords as $damage)
+                    <a href="{{ route('damage.show', $damage) }}" class="flex items-center gap-2.5 p-2 rounded-xl bg-red-50 dark:bg-critical-soft hover:shadow-sm transition-shadow">
+                        <span class="w-9 h-9 rounded-lg bg-critical-soft text-critical flex items-center justify-center flex-none"><x-nav-icon name="alert" class="w-4 h-4" /></span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-sm font-bold text-ink truncate">{{ $damage->damageType->name ?? '—' }}</span>
+                            @if ($damage->item_description)
+                                <span class="block text-xs text-ink-muted truncate">{{ $damage->itemLabel() }}</span>
                             @endif
+                            @if ($damage->resolution)
+                                <span class="block text-xs text-success truncate">Resolved: {{ ucfirst(str_replace('_', ' ', $damage->resolution->resolution_type)) }}</span>
+                            @endif
+                        </span>
+                        <x-status-pill :status="$damage->status" />
+                    </a>
+                @empty
+                    <p class="text-ink-faint text-sm">None reported.</p>
+                @endforelse
+            </section>
+        </div>
+    </div>
+
+    {{-- Row: Items & money --}}
+    <x-dashboard-row title="Items & money" subtitle="What was brought in and what was paid" icon="wallet" tone="{{ $combinedDue > 0 ? 'critical' : 'success' }}" />
+    <div data-row-money class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+
+        <section class="{{ $card }}" data-card-items>
+            <h3 class="{{ $cardTitle }}">Line items</h3>
+            @foreach ($order->packageLines as $line)
+                <div class="border border-line rounded-xl p-3.5 space-y-2">
+                    <div class="flex justify-between gap-3">
+                        <span class="font-extrabold text-ink">{{ $line->package_name_snapshot }} × {{ $line->quantity }}</span>
+                        @if ($order->order_source !== 'subscription')
+                            <span class="font-mono font-bold text-ink tabular-nums">GMD {{ number_format((float) $line->package_price_snapshot * $line->quantity, 2) }}</span>
                         @endif
                     </div>
-                @endif
-
-                @forelse ($order->payments as $payment)
-                    <div class="flex items-center justify-between py-2.5 border-b border-line last:border-0 text-sm">
-                        <span class="text-ink-muted">{{ $payment->methodLabel() }}</span>
-                        <x-status-pill :status="$payment->status" />
-                        <span class="font-mono tabular-nums text-ink">GMD {{ number_format($payment->amount, 2) }}</span>
-                    </div>
-                @empty
-                    <p class="text-ink-faint text-sm">No payments recorded.</p>
-                @endforelse
-
-                <div class="flex gap-6 mt-4 pt-4 border-t border-line">
-                    <div class="flex-1">
-                        <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-1">Amount Paid</div>
-                        <div class="font-mono tabular-nums text-xl font-bold text-ink">GMD {{ number_format($combinedPaid, 2) }}</div>
-                    </div>
-                    @if ($combinedDue > 0)
-                        <div class="flex-1">
-                            <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-1">Balance Due</div>
-                            <div class="font-mono tabular-nums text-xl font-bold text-critical">GMD {{ number_format($combinedDue, 2) }}</div>
+                    @if ($line->clothesLines->isNotEmpty())
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach ($line->clothesLines as $clothes)
+                                <span class="inline-flex items-center font-mono text-xs px-2.5 py-1 rounded-full {{ $clothes->is_extra ? 'bg-accent-soft text-accent-ink' : 'bg-pill-bg text-pill-ink' }}">
+                                    {{ $clothes->item_name_snapshot }} × {{ $clothes->quantity }}@if ($clothes->is_extra) · extra @endif
+                                </span>
+                            @endforeach
                         </div>
                     @endif
                 </div>
-            </div>
+            @endforeach
 
+            <dl class="border-t border-line pt-3 space-y-2 text-sm mt-auto">
+                @if ($cycle)
+                    <div class="flex justify-between gap-3 text-ink-muted"><dt>Subscription plan{{ $order->collection?->subscription?->subscriptionPackage?->name ? ' ('.$order->collection->subscription->subscriptionPackage->name.')' : '' }}</dt><dd class="font-mono tabular-nums">GMD {{ number_format($cycle->monthly_price_snapshot, 2) }}</dd></div>
+                @else
+                    <div class="flex justify-between gap-3 text-ink-muted"><dt>Subtotal</dt><dd class="font-mono tabular-nums">GMD {{ number_format($order->subtotal, 2) }}</dd></div>
+                @endif
+                @if ($order->discount > 0)
+                    <div class="flex justify-between gap-3 text-ink-muted"><dt>Discount ({{ $order->discount_reason }})</dt><dd class="font-mono tabular-nums text-critical">− GMD {{ number_format($order->discount, 2) }}</dd></div>
+                @endif
+                @if ($order->extra_charge > 0)
+                    <div class="flex justify-between gap-3 text-ink-muted"><dt>Extra charge{{ $order->extra_charge_reason ? ' ('.$order->extra_charge_reason.')' : '' }}</dt><dd class="font-mono tabular-nums text-ink">+ GMD {{ number_format($order->extra_charge, 2) }}</dd></div>
+                @endif
+                @if ($order->cycle_overage_charge > 0)
+                    <div class="flex justify-between gap-3 text-ink-muted"><dt>Cycle overage charge</dt><dd class="font-mono tabular-nums text-ink">+ GMD {{ number_format($order->cycle_overage_charge, 2) }}</dd></div>
+                @endif
+                <div class="flex justify-between items-baseline gap-3 pt-2.5 border-t border-line">
+                    <dt class="font-extrabold text-ink">{{ $cycle ? 'Cycle total' : 'Total' }}</dt>
+                    <dd class="font-mono tabular-nums text-accent-ink text-2xl font-bold">GMD {{ number_format($grandTotal, 2) }}</dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="{{ $card }}" data-card-payments>
+            <h3 class="{{ $cardTitle }} justify-between flex-wrap">
+                <span class="flex items-center gap-2">Payments <x-status-pill :status="$paymentStatus" /></span>
+                @can('payments.manage')
+                    @if ($payableDue > 0)
+                        <button type="button" @click="$dispatch('open-panel', 'record-payment')" class="h-9 px-3 rounded-lg bg-critical-soft text-critical text-[13px] font-bold hover:bg-critical hover:text-white transition-colors">Record payment</button>
+                    @endif
+                @endcan
+            </h3>
+
+            @if ($order->order_source === 'subscription')
+                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-accent-soft text-sm">
+                    <span class="inline-flex items-center gap-1.5 text-accent-ink font-bold"><x-nav-icon name="repeat" class="w-3.5 h-3.5" /> Subscription cycle</span>
+                    @if ($cycle)
+                        @if ($cycle->isPaid())
+                            <span class="font-mono text-xs text-success font-bold">Cycle payment completed</span>
+                        @else
+                            <a href="{{ route('subscriptions.show', $order->collection->subscription) }}" class="font-mono text-xs text-critical font-bold hover:underline">Cycle balance due: GMD {{ number_format($cycle->balanceDue(), 2) }}</a>
+                        @endif
+                    @endif
+                </div>
+            @endif
+
+            @forelse ($order->payments as $payment)
+                <div class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-surface-2 text-sm">
+                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full {{ $methodTone[$payment->method] ?? 'bg-pill-bg text-pill-ink' }}">{{ $payment->methodLabel() }}</span>
+                    <span class="flex-1 text-xs text-ink-muted">{{ $payment->created_at->format('M j, g:i A') }}</span>
+                    <x-status-pill :status="$payment->status" />
+                    <span class="font-mono tabular-nums font-bold text-ink min-w-[6.5rem] text-right">GMD {{ number_format($payment->amount, 2) }}</span>
+                </div>
+            @empty
+                <p class="text-ink-faint text-sm">No payments recorded.</p>
+            @endforelse
+
+            <div class="grid grid-cols-2 gap-3 mt-auto pt-3 border-t border-line">
+                <div>
+                    <div class="text-xs font-bold text-ink-muted">Amount paid</div>
+                    <div class="font-mono tabular-nums text-xl font-bold text-success">GMD {{ number_format($combinedPaid, 2) }}</div>
+                </div>
+                <div>
+                    <div class="text-xs font-bold {{ $combinedDue > 0 ? 'text-critical' : 'text-success' }}">{{ $combinedDue > 0 ? 'Balance due' : 'Payment' }}</div>
+                    <div class="font-mono tabular-nums text-xl font-bold {{ $combinedDue > 0 ? 'text-critical' : 'text-success' }}">{{ $combinedDue > 0 ? 'GMD '.number_format($combinedDue, 2) : 'Paid in full' }}</div>
+                </div>
+            </div>
+        </section>
     </div>
+</div>
+
+
 
     @can('payments.manage')
         @if ($payableDue > 0)
-            <x-slide-panel name="record-payment" title="Record Payment" :error-fields="['amount', 'credit_applied', 'method']">
-                <form method="POST" action="{{ route('orders.payments.record', $order) }}" class="space-y-4">
-                    @csrf
-                    <p class="text-sm text-ink-muted">Balance due: <span class="font-mono text-critical font-bold">GMD {{ number_format($payableDue, 2) }}</span>{{ $orderDue <= 0 && $cycle ? ' (subscription cycle)' : '' }}</p>
-
-                    @include('orders._payment-fields', ['prefix' => 'record', 'amountRequired' => true, 'dueOverride' => $payableDue])
-
-                    <div class="flex items-center gap-3">
-                        <x-primary-button>Record Payment</x-primary-button>
-                        <button type="button" @click="open = false" class="text-sm text-ink-muted hover:text-ink">Cancel</button>
-                    </div>
-                </form>
+            <x-slide-panel name="record-payment" title="Record payment — {{ $order->order_number }}" :error-fields="['amount', 'credit_applied', 'method', 'method_note']" wide>
+                @include('orders._pay-form', ['order' => $order, 'p' => 'record', 'isThis' => true])
             </x-slide-panel>
         @endif
     @endcan
@@ -801,14 +807,20 @@
                     @click.self="open = false"
                 >
                     <div
-                        class="bg-surface border border-line rounded-2xl shadow-xl w-full max-w-md p-6"
+                        data-start-wash
+                        class="bg-surface border border-line rounded-2xl shadow-xl w-full max-w-lg p-6"
                         x-transition:enter="transition ease-out duration-200"
                         x-transition:enter-start="opacity-0 scale-95"
                         x-transition:enter-end="opacity-100 scale-100"
                     >
-                        <div class="flex items-center justify-between mb-4">
-                            <h3 class="font-semibold text-ink">Select Washing Machine</h3>
-                            <button type="button" @click="open = false" class="text-ink-faint hover:text-ink" aria-label="Close">✕</button>
+                        <div class="flex items-start justify-between gap-3 mb-4">
+                            <div>
+                                <h3 class="text-xl font-extrabold text-ink">Start wash</h3>
+                                <p class="text-sm text-ink-muted mt-0.5">Select washing machine for <span class="font-mono">{{ $order->order_number }}</span> · {{ $loadCount }} {{ Str::plural('piece', $loadCount) }}</p>
+                            </div>
+                            <button type="button" @click="open = false" class="w-10 h-10 rounded-lg bg-surface-2 text-ink-muted hover:text-ink flex items-center justify-center flex-none" aria-label="Close">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                            </button>
                         </div>
 
                         @if ($washingMachines->isEmpty())
@@ -833,28 +845,31 @@
                             <template x-if="! allBusy">
                                 <form method="POST" action="{{ route('orders.advance', $order) }}" class="space-y-4">
                                     @csrf
-                                    <p class="text-sm text-ink-muted">Pick a machine to start washing this order.</p>
+                                    <p class="text-sm text-ink-muted">Machines update live — a busy one can't be picked.</p>
 
-                                    <div class="space-y-2">
+                                    <div class="space-y-2.5">
                                         <template x-for="machine in machines" :key="machine.id">
                                             <label
-                                                class="flex items-center justify-between gap-2 border rounded-xl px-3 py-2.5 text-sm transition-colors"
-                                                :class="machine.busy ? 'opacity-50 cursor-not-allowed border-line' : 'cursor-pointer border-line-strong has-[:checked]:border-accent has-[:checked]:bg-accent-soft'"
+                                                class="flex items-center gap-3.5 border rounded-2xl px-3.5 py-3 text-sm transition-colors"
+                                                :class="machine.busy ? 'opacity-60 cursor-not-allowed border-line bg-surface-2' : 'cursor-pointer border-line-strong bg-surface has-[:checked]:border-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft'"
                                             >
-                                                <span class="flex items-center gap-2">
-                                                    <input type="radio" name="washing_machine_id" :value="machine.id" class="text-accent focus:ring-accent" :disabled="machine.busy" required>
-                                                    <span class="text-ink font-medium" x-text="machine.name"></span>
+                                                <input type="radio" name="washing_machine_id" :value="machine.id" class="sr-only peer" :disabled="machine.busy" required>
+                                                <span class="w-12 h-12 rounded-xl bg-surface border-2 flex items-center justify-center flex-none" :class="machine.busy ? 'border-line-strong' : 'border-accent'">
+                                                    <span class="w-6 h-6 rounded-full border-[3px]" :class="machine.busy ? 'border-violet-600 bg-violet-100' : 'border-ink-faint bg-surface-2'"></span>
                                                 </span>
-                                                <span x-show="machine.busy" class="font-mono text-xs text-critical" x-text="'Washing — ' + machine.currentOrderNumber"></span>
-                                                <span x-show="! machine.busy" class="font-mono text-xs text-success">Idle</span>
+                                                <span class="flex-1 min-w-0">
+                                                    <span class="block font-extrabold text-ink text-[15px]" x-text="machine.name"></span>
+                                                    <span class="block text-xs text-ink-muted" x-text="machine.busy ? 'Washing ' + machine.currentOrderNumber : 'Free'"></span>
+                                                </span>
+                                                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full" :class="machine.busy ? 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200' : 'bg-success-soft text-success'" x-text="machine.busy ? 'In use' : 'Free'"></span>
                                             </label>
                                         </template>
                                     </div>
                                     <x-input-error :messages="$errors->get('washing_machine_id')" class="mt-1.5" />
 
-                                    <div class="flex items-center gap-3">
-                                        <x-primary-button>Start Washing</x-primary-button>
-                                        <button type="button" @click="open = false" class="text-sm text-ink-muted hover:text-ink">Cancel</button>
+                                    <div class="flex items-center gap-2.5 pt-1">
+                                        <button type="button" @click="open = false" class="h-11 px-4 rounded-lg border border-line-strong text-sm font-bold text-ink hover:bg-surface-2">Cancel</button>
+                                        <button type="submit" class="flex-1 h-11 rounded-lg bg-accent text-white text-sm font-bold hover:opacity-90">Start wash</button>
                                     </div>
                                 </form>
                             </template>
@@ -867,27 +882,29 @@
 
     @can('orders.manage')
         @if ($nextIsCollection)
-            <x-slide-panel name="record-collection" title="Record Collection" :error-fields="['collected_by_type', 'collected_by_name', 'collected_by_phone', 'payment_timing', 'amount', 'credit_applied', 'method', 'method_note']">
+            <x-slide-panel name="record-collection" title="Record collection — {{ $order->order_number }}" :error-fields="['collected_by_type', 'collected_by_name', 'collected_by_phone', 'payment_timing', 'amount', 'credit_applied', 'method', 'method_note']" wide>
                 <div x-data="{ collectedByType: @js(old('collected_by_type', 'customer')) }">
                     <form method="POST" action="{{ route('orders.advance', $order) }}" class="space-y-4">
                         @csrf
 
-                        <div>
-                            <x-input-label value="Collected by" />
-                            <div class="flex gap-3 mt-1">
-                                <label class="flex-1 inline-flex items-center justify-center gap-1.5 text-sm text-ink border border-line-strong rounded-lg py-2 cursor-pointer has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink transition-colors">
-                                    <input type="radio" name="collected_by_type" value="customer" x-model="collectedByType" class="text-accent focus:ring-accent">
-                                    Customer
+                        <div class="flex items-center gap-2.5 font-mono text-[11px] font-bold uppercase tracking-wider text-ink-muted">Who is collecting <span class="flex-1 h-px bg-line"></span></div>
+                        <div data-collected-by>
+                            <div class="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Collected by">
+                                <label class="block rounded-xl border border-line-strong bg-surface px-3.5 py-3 cursor-pointer transition-colors has-[:checked]:border-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+                                    <input type="radio" name="collected_by_type" value="customer" x-model="collectedByType" class="sr-only">
+                                    <span class="block text-[15px] font-extrabold text-ink">The customer</span>
+                                    <span class="block text-xs text-ink-muted truncate">{{ $order->customer->full_name }}</span>
                                 </label>
-                                <label class="flex-1 inline-flex items-center justify-center gap-1.5 text-sm text-ink border border-line-strong rounded-lg py-2 cursor-pointer has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink transition-colors">
-                                    <input type="radio" name="collected_by_type" value="other" x-model="collectedByType" class="text-accent focus:ring-accent">
-                                    Someone else
+                                <label class="block rounded-xl border border-line-strong bg-surface px-3.5 py-3 cursor-pointer transition-colors has-[:checked]:border-2 has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+                                    <input type="radio" name="collected_by_type" value="other" x-model="collectedByType" class="sr-only">
+                                    <span class="block text-[15px] font-extrabold text-ink">Someone else</span>
+                                    <span class="block text-xs text-ink-muted">Family, driver, friend…</span>
                                 </label>
                             </div>
                             <x-input-error :messages="$errors->get('collected_by_type')" class="mt-1.5" />
                         </div>
 
-                        <div x-show="collectedByType === 'other'" x-cloak class="space-y-4">
+                        <div x-show="collectedByType === 'other'" x-cloak class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <x-input-label for="collected_by_name" value="Name" />
                                 <x-text-input id="collected_by_name" name="collected_by_name" type="text" class="block w-full" value="{{ old('collected_by_name') }}" x-bind:required="collectedByType === 'other'" />
@@ -926,10 +943,11 @@
                             $initialTiming = $mustPayAtCollection ? 'now' : old('payment_timing', 'now');
                         @endphp
 
-                        <div class="border-t border-line pt-4 space-y-4" x-data="{ timing: @js($initialTiming) }">
+                        <div class="flex items-center gap-2.5 font-mono text-[11px] font-bold uppercase tracking-wider text-ink-muted pt-1">Payment <span class="flex-1 h-px bg-line"></span></div>
+                        <div class="space-y-4" x-data="{ timing: @js($initialTiming) }">
                             @if ($collectDue > 0)
                                 {{-- What's owed, broken down when both the order and the cycle owe something. --}}
-                                <div class="rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-sm space-y-1">
+                                <div class="rounded-xl px-3.5 py-3 text-sm space-y-1 {{ $mustPayAtCollection ? 'bg-red-50 border border-red-200 dark:bg-critical-soft dark:border-critical' : 'border border-line bg-surface-2' }}">
                                     @if ($collectionOrderDue > 0)
                                         <div class="flex justify-between gap-3">
                                             <span class="text-ink-muted">{{ $isSubscription ? 'Order extra charge' : 'Order balance' }}</span>
@@ -1020,15 +1038,15 @@
                                     No payment is recorded now. The cycle balance stays open and must be paid in full by the last collection.
                                 </p>
                             @else
-                                <p class="text-sm text-ink-muted">
-                                    Payment: <span class="font-mono text-success font-bold">Paid in full</span>
+                                <p class="rounded-xl bg-success-soft px-3.5 py-3 text-sm text-success font-bold">
+                                    Paid in full — nothing to collect.
                                 </p>
                             @endif
                         </div>
 
-                        <div class="flex items-center gap-3">
-                            <x-primary-button>Confirm Collection</x-primary-button>
-                            <button type="button" @click="open = false" class="text-sm text-ink-muted hover:text-ink">Cancel</button>
+                        <div class="flex items-center gap-2.5 pt-1">
+                            <button type="button" @click="open = false" class="h-11 px-4 rounded-lg border border-line-strong text-sm font-bold text-ink hover:bg-surface-2">Cancel</button>
+                            <button type="submit" data-confirm-collection class="flex-1 h-11 rounded-lg bg-accent text-white text-sm font-bold hover:opacity-90">Confirm collection</button>
                         </div>
                     </form>
                 </div>
@@ -1038,7 +1056,7 @@
 
     @can('damage.report')
         @if ($order->status !== 'cancelled')
-            <x-slide-panel name="report-damage" title="Report Damage" :error-fields="['damage_type_id', 'item_description', 'description', 'photo']">
+            <x-slide-panel name="report-damage" title="Report damage" :error-fields="['damage_type_id', 'item_description', 'quantity', 'description', 'photo']" wide>
                 <form method="POST" action="{{ route('damage.store', $order) }}" enctype="multipart/form-data" class="space-y-4">
                     @csrf
 
@@ -1053,29 +1071,32 @@
                         <x-input-error :messages="$errors->get('damage_type_id')" class="mt-1.5" />
                     </div>
 
-                    <div>
-                        <x-input-label for="rd_item_description" value="Item" />
-                        <x-text-input id="rd_item_description" name="item_description" type="text" class="block w-full" value="{{ old('item_description') }}" placeholder="e.g. White Shirt" required />
-                        <x-input-error :messages="$errors->get('item_description')" class="mt-1.5" />
-                    </div>
+                    @include('damage._item-fields', ['order' => $order, 'p' => 'rd'])
 
                     <div>
-                        <x-input-label for="rd_description" value="Description (optional)" />
-                        <textarea id="rd_description" name="description" rows="3" class="block w-full bg-surface border-line-strong text-ink placeholder:text-ink-faint focus:border-accent focus:ring-accent rounded-lg shadow-sm text-sm">{{ old('description') }}</textarea>
+                        <x-input-label for="rd_description" value="What happened (optional)" />
+                        <textarea id="rd_description" name="description" rows="4" placeholder="Describe the damage and when it was noticed" class="block w-full bg-surface border-line-strong text-ink placeholder:text-ink-faint focus:border-accent focus:ring-accent rounded-lg shadow-sm text-sm">{{ old('description') }}</textarea>
                         <x-input-error :messages="$errors->get('description')" class="mt-1.5" />
                     </div>
 
-                    <div>
-                        <x-input-label for="rd_photo" value="Photo evidence (optional)" />
-                        <input id="rd_photo" name="photo" type="file" accept="image/*" class="block w-full text-sm text-ink-muted file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-accent-soft file:text-accent-ink file:text-xs file:font-semibold">
+                    <div x-data="{ file: '' }">
+                        <span class="block text-sm font-medium text-ink mb-1">Photo (optional)</span>
+                        <label for="rd_photo" class="flex flex-col items-center justify-center gap-1.5 h-32 rounded-xl border-[1.5px] border-dashed border-line-strong bg-surface-2 text-ink-muted text-sm cursor-pointer hover:border-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent">
+                            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+                            <span x-show="! file"><strong class="text-accent-ink">Take or choose a photo</strong> · JPG or PNG</span>
+                            <span x-show="file" x-cloak class="font-semibold text-ink" x-text="file"></span>
+                            <input id="rd_photo" name="photo" type="file" accept="image/*" class="sr-only" @change="file = $event.target.files[0]?.name || ''">
+                        </label>
                         <x-input-error :messages="$errors->get('photo')" class="mt-1.5" />
                     </div>
 
-                    <p class="text-xs text-ink-faint">Reported at stage: <span class="font-mono">{{ ucfirst($order->status) }}</span></p>
+                    <p class="rounded-xl bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200 px-3 py-2.5 text-sm">
+                        Reported at stage <strong>{{ $statusNames[$order->status] ?? ucfirst($order->status) }}</strong>. The report starts as <strong>Pending review</strong>; a manager decides the outcome on the Damage page.
+                    </p>
 
-                    <div class="flex items-center gap-3">
-                        <x-primary-button>Submit report</x-primary-button>
-                        <button type="button" @click="open = false" class="text-sm text-ink-muted hover:text-ink">Cancel</button>
+                    <div class="flex items-center gap-2.5 pt-1">
+                        <button type="button" @click="open = false" class="h-11 px-4 rounded-lg border border-line-strong text-sm font-bold text-ink hover:bg-surface-2">Cancel</button>
+                        <button type="submit" class="flex-1 h-11 rounded-lg bg-critical text-white text-sm font-bold hover:opacity-90">Submit report</button>
                     </div>
                 </form>
             </x-slide-panel>

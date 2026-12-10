@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -289,5 +290,92 @@ class Order extends Model
         }
 
         return $this->collected_by_type === 'other' ? $this->collected_by_name : null;
+    }
+
+    /**
+     * What a damage report on this order can name: the clothes on its line
+     * items, or the packages themselves when no clothes were listed. Empty
+     * for an order with no line items at all, which keeps a free-text item.
+     *
+     * @return list<string>
+     */
+    public function damageItemOptions(): array
+    {
+        return array_keys($this->damageItemQuantities());
+    }
+
+    /**
+     * Each item a damage report can name => [pieces on the order, pieces
+     * still free to report]. A piece already covered by a report (unless
+     * that report was rejected) can't be reported again.
+     *
+     * @return array<string, array{total: int, available: int}>
+     */
+    public function damageItemQuantities(): array
+    {
+        $this->loadMissing('packageLines.clothesLines');
+
+        $clothes = $this->packageLines->flatMap(fn (OrderPackageLine $line) => $line->clothesLines
+            ->map(fn (OrderClothesLine $c) => ['name' => trim((string) $c->item_name_snapshot), 'qty' => (int) $c->quantity]));
+
+        $items = $clothes->isNotEmpty()
+            ? $clothes
+            : $this->packageLines->map(fn (OrderPackageLine $line) => ['name' => trim((string) $line->package_name_snapshot), 'qty' => (int) $line->quantity]);
+
+        $reported = $this->damageRecords()
+            ->where('status', '!=', 'rejected')
+            ->selectRaw('item_description, SUM(quantity) AS pieces')
+            ->groupBy('item_description')
+            ->pluck('pieces', 'item_description');
+
+        return $items->filter(fn ($item) => $item['name'] !== '')
+            ->groupBy('name')
+            ->map(function ($group, $name) use ($reported) {
+                $total = max(1, (int) $group->sum('qty'));
+
+                return ['total' => $total, 'available' => max(0, $total - (int) ($reported[$name] ?? 0))];
+            })
+            ->all();
+    }
+
+    /**
+     * SQL twin of combinedBalanceDue(), for filtering and sorting a whole
+     * list at once: this order's own remainder (0 once cancelled) plus its
+     * subscription cycle's remainder (cycle payments less partial refunds,
+     * as SubscriptionCycle::amountPaid() counts them).
+     *
+     * @return array{0: string, 1: list<string>} [expression, bindings]
+     */
+    public static function combinedDueSql(): array
+    {
+        $own = "CASE WHEN orders.status = 'cancelled' THEN 0 ELSE GREATEST(0, ROUND(orders.total_amount - COALESCE((
+            SELECT SUM(p.amount) FROM payments p WHERE p.order_id = orders.id AND p.status != ?
+        ), 0), 2)) END";
+
+        $cycle = 'COALESCE((
+            SELECT GREATEST(0, ROUND(sc.monthly_price_snapshot - (COALESCE((
+                SELECT SUM(p.amount) FROM payments p WHERE p.subscription_cycle_id = sc.id AND p.status != ?
+            ), 0) - COALESCE((
+                SELECT SUM(r.amount) FROM refunds r JOIN payments p ON p.id = r.payment_id
+                WHERE p.subscription_cycle_id = sc.id AND p.status = ?
+            ), 0)), 2))
+            FROM collections c JOIN subscription_cycles sc ON sc.id = c.subscription_cycle_id
+            WHERE c.id = orders.collection_id
+        ), 0)';
+
+        return ["($own + $cycle)", ['refunded', 'refunded', 'partially_refunded']];
+    }
+
+    /**
+     * Orders with money still owed on them -- the same ones the orders list
+     * shows a Pay button for (combinedBalanceDue() > 0).
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeOwing(Builder $query): void
+    {
+        [$sql, $bindings] = self::combinedDueSql();
+
+        $query->whereRaw("$sql > 0", $bindings);
     }
 }

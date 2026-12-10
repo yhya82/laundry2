@@ -16,11 +16,7 @@
                 <x-input-error :messages="$errors->get('damage_type_id')" class="mt-1.5" />
             </div>
 
-            <div>
-                <x-input-label for="item_description" value="Item" />
-                <x-text-input id="item_description" name="item_description" type="text" class="block w-full" value="{{ old('item_description') }}" placeholder="e.g. White Shirt" required />
-                <x-input-error :messages="$errors->get('item_description')" class="mt-1.5" />
-            </div>
+            @include('damage._item-fields', ['order' => $order, 'p' => 'dc'])
 
             <div>
                 <x-input-label for="description" value="Description (optional)" />

@@ -55,6 +55,7 @@ class DamageRecordController extends Controller
             $data['photo_path'] = $request->file('photo')->store('damage', 'local');
         }
 
+        $data['quantity'] = (int) ($data['quantity'] ?? 1) ?: 1;
         $data['reported_by'] = auth()->id();
         $data['stage_at_report'] = $order->status;
 

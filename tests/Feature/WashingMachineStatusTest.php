@@ -91,7 +91,7 @@ class WashingMachineStatusTest extends TestCase
         $response = $this->get(route('orders.show', $order));
 
         $response->assertOk();
-        $response->assertSee('Select Washing Machine');
+        $response->assertSee('data-start-wash', false)->assertSee('Start wash');
     }
 
     public function test_status_endpoint_requires_orders_manage_permission(): void

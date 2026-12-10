@@ -93,7 +93,7 @@ class ReportController extends Controller
             $d->order->order_number,
             $d->order->customer->full_name,
             $d->damageType->name,
-            $d->item_description,
+            $d->itemLabel(),
             $d->status,
             $d->resolution?->resolution_type ?? '—',
             $d->resolution?->amount ? number_format($d->resolution->amount, 2) : '—',
