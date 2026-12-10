@@ -13,17 +13,38 @@ class ExpenseController extends Controller
 {
     public function index(Request $request): View
     {
+        // Quick ranges fill From/To; dates typed in by hand win.
+        $range = in_array($request->get('range'), ['month', 'last', 'year'], true) ? $request->get('range') : null;
+        [$from, $to] = match ($range) {
+            'month' => [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()],
+            'last' => [now()->subMonthNoOverflow()->startOfMonth()->toDateString(), now()->subMonthNoOverflow()->endOfMonth()->toDateString()],
+            'year' => [now()->startOfYear()->toDateString(), now()->endOfYear()->toDateString()],
+            default => [$request->get('from'), $request->get('to')],
+        };
+
         $expenses = Expense::with('category', 'recorder')
             ->when($request->filled('category'), fn ($q) => $q->where('expense_category_id', $request->get('category')))
-            ->when($request->filled('from'), fn ($q) => $q->whereDate('expense_date', '>=', $request->get('from')))
-            ->when($request->filled('to'), fn ($q) => $q->whereDate('expense_date', '<=', $request->get('to')))
+            ->when($from, fn ($q) => $q->whereDate('expense_date', '>=', $from))
+            ->when($to, fn ($q) => $q->whereDate('expense_date', '<=', $to))
             ->orderByDesc('expense_date')
+            ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
 
         $categories = ExpenseCategory::orderBy('name')->get();
 
-        return view('expenses.index', compact('expenses', 'categories'));
+        // This month, by category -- the tiles and the "where it went" bar.
+        $thisMonth = Expense::whereBetween('expense_date', [now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()])
+            ->selectRaw('expense_category_id, SUM(amount) AS total, COUNT(*) AS n')
+            ->groupBy('expense_category_id')
+            ->get()
+            ->keyBy('expense_category_id');
+        $lastMonthTotal = (float) Expense::whereBetween('expense_date', [
+            now()->subMonthNoOverflow()->startOfMonth()->toDateString(),
+            now()->subMonthNoOverflow()->endOfMonth()->toDateString(),
+        ])->sum('amount');
+
+        return view('expenses.index', compact('expenses', 'categories', 'thisMonth', 'lastMonthTotal', 'range', 'from', 'to'));
     }
 
     public function store(StoreExpenseRequest $request): RedirectResponse

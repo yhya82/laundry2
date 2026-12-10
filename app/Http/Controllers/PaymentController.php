@@ -8,6 +8,7 @@ use App\Models\SubscriptionCycle;
 use App\Support\Money;
 use App\Support\OrderPaymentRecorder;
 use App\Support\SubscriptionCyclePaymentRecorder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,20 +17,67 @@ class PaymentController extends Controller
 {
     public function index(Request $request): View
     {
-        $payments = Payment::with(['order.customer', 'subscription.customer'])
+        $tile = array_key_exists((string) $request->get('tile'), self::TILES) ? $request->get('tile') : null;
+        $when = array_key_exists((string) $request->get('when'), self::PERIODS) ? $request->get('when') : 'all';
+
+        $inPeriod = fn ($q) => match ($when) {
+            'today' => $q->whereDate('payments.created_at', today()),
+            'week' => $q->where('payments.created_at', '>=', now()->startOfWeek()),
+            'month' => $q->where('payments.created_at', '>=', now()->startOfMonth()),
+            default => $q,
+        };
+
+        // Money in: a fully refunded payment no longer counts.
+        $takings = fn ($from) => Payment::where('status', '!=', 'refunded')->where('created_at', '>=', $from);
+        $summary = [
+            'today' => [(float) $takings(today())->sum('amount'), $takings(today())->count(), $takings(today())->where('credit_applied', '>', 0)->count()],
+            'week' => [(float) $takings(now()->startOfWeek())->sum('amount'), $takings(now()->startOfWeek())->count()],
+            'month' => [(float) $takings(now()->startOfMonth())->sum('amount'), $takings(now()->startOfMonth())->count()],
+            'split' => $takings(now()->startOfMonth())->selectRaw('method, SUM(amount) AS total')->groupBy('method')->pluck('total', 'method')->map(fn ($v) => (float) $v),
+        ];
+
+        $tiles = collect(self::TILES)->map(function ($label, $key) use ($inPeriod) {
+            $q = self::applyTile($inPeriod(Payment::query()), $key);
+
+            return ['count' => (clone $q)->count(), 'sum' => (float) $q->sum('amount')];
+        })->all();
+        $allInPeriod = $inPeriod(Payment::query());
+        $tiles = ['all' => ['count' => (clone $allInPeriod)->count(), 'sum' => (float) $allInPeriod->sum('amount')]] + $tiles;
+
+        $payments = Payment::with(['order.customer', 'subscription.customer', 'subscriptionCycle'])
+            ->tap($inPeriod)
+            ->when($tile, fn ($q) => self::applyTile($q, $tile))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->get('status')))
             ->when($request->filled('q'), function ($q) use ($request) {
                 $term = '%'.$request->get('q').'%';
                 $q->where(function ($sub) use ($term) {
                     $sub->whereHas('order.customer', fn ($c) => $c->where('full_name', 'like', $term))
-                        ->orWhereHas('subscription.customer', fn ($c) => $c->where('full_name', 'like', $term));
+                        ->orWhereHas('subscription.customer', fn ($c) => $c->where('full_name', 'like', $term))
+                        ->orWhereHas('order', fn ($o) => $o->where('order_number', 'like', $term));
                 });
             })
             ->latest()
+            ->latest('id')
             ->paginate(20)
             ->withQueryString();
 
-        return view('payments.index', compact('payments'));
+        return view('payments.index', compact('payments', 'tiles', 'tile', 'when', 'summary'));
+    }
+
+    /** The filter tiles: one per payment method, plus refunds. */
+    public const TILES = ['cash' => 'Cash', 'wave' => 'Wave', 'aps' => 'APS', 'other' => 'Other', 'refunds' => 'Refunds'];
+
+    public const PERIODS = ['today' => 'Today', 'week' => 'This week', 'month' => 'This month', 'all' => 'All time'];
+
+    /**
+     * @param  Builder<Payment>  $query
+     * @return Builder<Payment>
+     */
+    private static function applyTile($query, string $tile)
+    {
+        return $tile === 'refunds'
+            ? $query->where('status', '!=', 'completed')
+            : $query->where('method', $tile);
     }
 
     /**

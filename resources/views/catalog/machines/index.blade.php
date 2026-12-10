@@ -1,52 +1,112 @@
 <x-app-layout>
     <x-slot name="header">Washing Machines</x-slot>
 
-    <div class="flex items-center justify-between mb-3">
-        <p class="text-sm text-ink-muted max-w-xl">An active machine can wash one order at a time. Retire a machine rather than deleting it, if it breaks down its history stays intact and it stops being offered until reactivated.</p>
-        @can('catalog.manage')
-            <x-panel-trigger panel="machine-create">+ Add Machine</x-panel-trigger>
-        @endcan
-    </div>
+    @php
+        $states = [
+            'washing' => ['Washing', 'bg-accent-soft text-accent-ink', 'bg-accent', 'border-accent', 'one order each'],
+            'idle' => ['Idle', 'bg-success-soft text-success', 'bg-success', 'border-success', 'ready for the next wash'],
+            'retired' => ['Retired', 'bg-surface-2 text-ink-muted', 'bg-line-strong', 'border-line-strong', 'kept for history'],
+        ];
+        // Whoever was logged in when an order moved into "wash"
+        // (order_status_history.changed_by), not orders.assigned_to: that's
+        // the separate, optional order-ownership feature (Setting
+        // order.assignment_enabled), usually off, and often unset even when
+        // an order is actively being washed.
+        $washEntry = fn ($order) => $order->statusHistory->where('to_status', 'wash')->sortByDesc('created_at')->first();
+        $machineInfo = function ($machine) use ($washEntry) {
+            $current = $machine->orders->firstWhere('status', 'wash');
+            $status = ! $machine->is_active ? 'retired' : ($current ? 'washing' : 'idle');
+            $last = $machine->orders->reject(fn ($o) => $current && $o->id === $current->id)->first();
+            $started = $current ? $washEntry($current) : null;
 
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-        @forelse ($washingMachines as $machine)
-            @php
-                $current = $machine->orders->firstWhere('status', 'wash');
-                $status = ! $machine->is_active ? 'retired' : ($current ? 'washing' : 'idle');
-                $statusLabel = ['idle' => 'Idle', 'washing' => 'Washing', 'retired' => 'Retired'][$status];
-                $pillClass = ['idle' => 'bg-success-soft text-success', 'washing' => 'bg-accent-soft text-accent-ink', 'retired' => 'bg-pill-bg text-pill-ink'][$status];
-                // Who's doing the washing -- whoever's logged in when the order
-                // moves into "wash" (order_status_history.changed_by), not
-                // orders.assigned_to: that's the separate, optional order-ownership
-                // feature (Setting order.assignment_enabled), usually off, and
-                // often unset even when an order is actively being washed.
-                $washedBy = $current?->statusHistory->where('to_status', 'wash')->sortByDesc('created_at')->first()?->changedBy?->name;
-            @endphp
-            <button
-                type="button"
-                @click="$dispatch('open-panel', 'machine-{{ $machine->id }}')"
-                class="bg-surface border border-line rounded-2xl p-3 text-left hover:border-accent/50 hover:shadow-sm transition-all"
-            >
-                <div class="flex justify-center mb-2">
-                    <x-machine-illustration :status="$status" :name="$machine->name" :size="72" />
-                </div>
-                <div class="font-medium text-ink text-sm truncate">{{ $machine->name }}</div>
-                <span class="inline-flex items-center font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full mt-1 {{ $pillClass }}">{{ $statusLabel }}</span>
-                @if ($current)
-                    <div class="text-xs text-ink-faint mt-1 truncate">{{ $current->order_number }}</div>
-                    <div class="text-xs text-ink-muted mt-0.5 truncate">Customer name: {{ $current->customer->full_name }}</div>
-                    @if ($washedBy)
-                        <div class="text-[11px] text-ink-faint mt-0.5 truncate">Created by: {{ $washedBy }}</div>
+            return [
+                'current' => $current,
+                'status' => $status,
+                'washedBy' => $started?->changedBy?->name,
+                'since' => ($started?->created_at ?? $current?->updated_at)?->diffForHumans(short: true, syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE),
+                'startedAt' => $started?->created_at,
+                'last' => $last ? ($washEntry($last)?->created_at ?? $last->created_at)->diffForHumans() : null,
+            ];
+        };
+    @endphp
+
+    <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-sm text-ink-muted max-w-2xl">An active machine washes one order at a time. Retire a machine instead of deleting it: its history stays and it stops being offered until you turn it back on.</p>
+            @can('catalog.manage')
+                <button type="button" x-data @click="$dispatch('open-panel', 'machine-create')" data-add-machine class="inline-flex items-center h-10 px-4 rounded-lg bg-[#0b1e3f] text-sm font-bold text-white hover:opacity-90">+ Add machine</button>
+            @endcan
+        </div>
+
+        {{-- Filter tiles: click one to show only those machines, click it again to show all. --}}
+        <div data-machine-tiles class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            @foreach ([null => ['All machines', '', 'bg-[#0b1e3f] dark:bg-ink', 'border-[#0b1e3f] dark:border-ink', 'in the shop']] + $states as $key => [$label, $pill, $bar, $ring, $sub])
+                @php
+                    $key = $key ?: null;
+                    $on = $status === $key;
+                    $count = $key ? ($counts[$key] ?? 0) : $washingMachines->count();
+                @endphp
+                <a href="{{ route('catalog.machines', $key && ! $on ? ['status' => $key] : []) }}" data-tile="{{ $key ?? 'all' }}" @if ($on) aria-current="true" @endif
+                    class="block rounded-2xl px-3.5 py-3 bg-surface transition-shadow {{ $on ? 'border-2 shadow-md '.$ring : 'border border-line hover:shadow-sm' }}">
+                    <span class="block w-7 h-1.5 rounded-full mb-2 {{ $bar }}"></span>
+                    <span class="block text-xs font-bold text-ink-muted">{{ $label }}</span>
+                    <span class="block text-2xl font-extrabold text-ink leading-tight">{{ $count }}</span>
+                    <span class="block text-xs text-ink-muted">{{ $sub }}</span>
+                </a>
+            @endforeach
+        </div>
+
+        @if ($status)
+            <p data-status-filter class="text-sm text-ink-muted -mt-1">
+                Showing <strong class="text-ink">{{ $states[$status][0] }}</strong> only ·
+                <a href="{{ route('catalog.machines') }}" class="font-bold text-accent hover:underline">Show all</a>
+            </p>
+        @endif
+
+        <div data-machine-grid class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+            @forelse ($shown as $machine)
+                @php
+                    $info = $machineInfo($machine);
+                    [$label, $pill] = $states[$info['status']];
+                @endphp
+                <button type="button" @click="$dispatch('open-panel', 'machine-{{ $machine->id }}')" data-machine="{{ $machine->id }}"
+                    class="bg-surface border border-line rounded-2xl p-4 text-left flex flex-col gap-3 hover:shadow-md transition-shadow {{ $info['status'] === 'retired' ? 'opacity-70' : '' }}">
+                    <span class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-ink truncate">{{ $machine->name }}</span>
+                        <span class="inline-flex items-center text-xs font-bold px-2.5 py-0.5 rounded-full {{ $pill }}">{{ $label }}</span>
+                    </span>
+                    <span class="flex justify-center rounded-xl bg-surface-2 py-3">
+                        <x-machine-illustration :status="$info['status']" :name="$machine->name" :size="88" />
+                    </span>
+                    @if ($info['current'])
+                        <span data-machine-current class="block rounded-xl bg-accent-soft px-3 py-2.5 text-sm">
+                            <span class="flex items-center justify-between gap-2">
+                                <span class="font-mono font-bold text-accent-ink">{{ $info['current']->order_number }}</span>
+                                @if ($info['since'])
+                                    <span class="text-xs text-ink-muted">{{ $info['since'] }}</span>
+                                @endif
+                            </span>
+                            <span class="block font-semibold text-ink truncate mt-0.5">{{ $info['current']->customer->full_name }}</span>
+                            @if ($info['washedBy'])
+                                <span class="block text-xs text-ink-muted">Started by {{ $info['washedBy'] }}</span>
+                            @endif
+                        </span>
+                    @elseif ($info['status'] === 'idle')
+                        <span class="block rounded-xl bg-success-soft px-3 py-2.5 text-sm text-success font-semibold">Free{{ $info['last'] ? ' · last wash '.$info['last'] : '' }}</span>
+                    @else
+                        <span class="block rounded-xl bg-surface-2 px-3 py-2.5 text-sm text-ink-muted">Not offered at the Terminal</span>
                     @endif
-                @endif
-            </button>
-        @empty
-            <div class="col-span-full bg-surface border border-line rounded-2xl p-10 text-center text-ink-faint text-sm">No washing machines yet — add one to get started.</div>
-        @endforelse
+                </button>
+            @empty
+                <div class="col-span-full bg-surface border border-line rounded-2xl p-10 text-center text-ink-faint text-sm">
+                    {{ $status ? 'No machines here.' : 'No washing machines yet — add one to get started.' }}
+                </div>
+            @endforelse
+        </div>
     </div>
 
     @can('catalog.manage')
-        <x-slide-panel name="machine-create" title="Add Machine" :error-fields="['name']">
+        <x-slide-panel name="machine-create" title="Add machine" :error-fields="['name']">
             <form method="POST" action="{{ route('catalog.machines.store') }}" class="space-y-4">
                 @csrf
                 <div>
@@ -54,9 +114,9 @@
                     <x-text-input id="machine_name" name="name" type="text" class="block w-full" value="{{ old('name') }}" placeholder="e.g. Machine 1" required autofocus />
                     <x-input-error :messages="$errors->get('name')" class="mt-1.5" />
                 </div>
-                <div class="flex items-center gap-3">
-                    <x-primary-button>Add machine</x-primary-button>
-                    <button type="button" @click="open = false" class="text-sm text-ink-muted hover:text-ink">Cancel</button>
+                <div class="flex items-center justify-end gap-2.5">
+                    <button type="button" @click="open = false" class="h-10 px-4 rounded-lg border border-line-strong text-sm font-bold text-ink hover:bg-surface-2">Cancel</button>
+                    <button type="submit" class="h-10 px-4 rounded-lg bg-[#0b1e3f] text-sm font-bold text-white hover:opacity-90">Add machine</button>
                 </div>
             </form>
         </x-slide-panel>
@@ -64,78 +124,89 @@
 
     @foreach ($washingMachines as $machine)
         @php
-            $current = $machine->orders->firstWhere('status', 'wash');
+            $info = $machineInfo($machine);
+            $current = $info['current'];
             $history = $machine->orders->reject(fn ($o) => $current && $o->id === $current->id)->take(8);
-            $status = ! $machine->is_active ? 'retired' : ($current ? 'washing' : 'idle');
-            $statusLabel = ['idle' => 'Idle', 'washing' => 'Washing', 'retired' => 'Retired'][$status];
-            $pillClass = ['idle' => 'bg-success-soft text-success', 'washing' => 'bg-accent-soft text-accent-ink', 'retired' => 'bg-pill-bg text-pill-ink'][$status];
-            // Whoever was logged in when an order moved into "wash" --
-            // see the card grid's own $washedBy above for why this isn't
-            // orders.assigned_to.
-            $washedByName = fn ($order) => $order->statusHistory->where('to_status', 'wash')->sortByDesc('created_at')->first()?->changedBy?->name;
+            [$label, $pill] = $states[$info['status']];
         @endphp
         <x-slide-panel name="machine-{{ $machine->id }}" title="{{ $machine->name }}">
-            <div class="flex items-center gap-4 mb-5">
-                <div class="flex-none">
-                    <x-machine-illustration :status="$status" :name="$machine->name" :size="92" />
-                </div>
-                <div>
-                    <div class="font-semibold text-ink">{{ $machine->name }}</div>
-                    <span class="inline-flex items-center font-mono text-xs font-semibold px-2 py-0.5 rounded-full mt-1 {{ $pillClass }}">{{ $statusLabel }}</span>
-                </div>
-            </div>
-
-            <div class="mb-5">
-                <h4 class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-2">Current order</h4>
-                @if ($current)
-                    <a href="{{ route('orders.show', $current) }}" class="block bg-surface-2 rounded-lg px-3 py-2.5 hover:bg-accent-soft/40">
-                        <div class="flex items-center justify-between">
-                            <span class="font-medium text-ink text-sm">{{ $current->order_number }}</span>
-                            <x-status-pill :status="$current->status" />
-                        </div>
-                        <div class="text-xs text-ink-muted mt-1">{{ $current->customer->full_name }}</div>
-                        @if ($washedByName($current))
-                            <div class="text-xs text-ink-faint mt-0.5">Created by: {{ $washedByName($current) }}</div>
-                        @endif
-                    </a>
-                @else
-                    <p class="text-sm text-ink-faint">Not currently washing anything.</p>
-                @endif
-            </div>
-
-            <div class="mb-5">
-                <h4 class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-2">Recent wash history</h4>
-                @forelse ($history as $order)
-                    <a href="{{ route('orders.show', $order) }}" class="flex items-center justify-between px-3 py-2 border-b border-line last:border-0 hover:bg-surface-2 -mx-1 rounded">
-                        <div>
-                            <span class="text-sm text-ink">{{ $order->order_number }}</span>
-                            <span class="text-xs text-ink-faint block">{{ $order->customer->full_name }}</span>
-                            @if ($washedByName($order))
-                                <span class="text-xs text-ink-faint block">Created by: {{ $washedByName($order) }}</span>
+            <div class="space-y-5" data-machine-panel="{{ $machine->id }}">
+                <div class="flex items-center gap-4 rounded-2xl bg-surface-2 p-3.5">
+                    <div class="flex-none">
+                        <x-machine-illustration :status="$info['status']" :name="$machine->name" :size="92" />
+                    </div>
+                    <div>
+                        <span class="inline-flex items-center text-xs font-bold px-2.5 py-0.5 rounded-full {{ $pill }}">{{ $label }}</span>
+                        <p class="text-sm text-ink-muted mt-2">
+                            @if ($current)
+                                Busy{{ $info['since'] ? ' for '.$info['since'] : '' }}. It's offered again once this order moves to Ready.
+                            @elseif ($info['status'] === 'idle')
+                                Free and offered when a wash starts.
+                            @else
+                                Retired: not offered until you activate it again.
                             @endif
-                        </div>
-                        <span class="text-xs text-ink-faint">{{ $order->created_at->diffForHumans() }}</span>
-                    </a>
-                @empty
-                    <p class="text-sm text-ink-faint">No past orders on this machine yet.</p>
-                @endforelse
-            </div>
-
-            @can('catalog.manage')
-                <div class="border-t border-line pt-4 space-y-3">
-                    <form method="POST" action="{{ route('catalog.machines.update', $machine) }}" class="flex items-center gap-2">
-                        @csrf @method('PUT')
-                        <input type="text" name="name" value="{{ $machine->name }}" class="flex-1 min-w-0 bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
-                        <button type="submit" class="px-3 py-2 bg-accent text-white rounded-lg text-xs font-semibold hover:opacity-90">Rename</button>
-                    </form>
-                    <form method="POST" action="{{ route('catalog.machines.toggleActive', $machine) }}">
-                        @csrf
-                        <button type="submit" class="w-full text-center px-3 py-2 rounded-lg text-xs font-semibold {{ $machine->is_active ? 'bg-critical-soft text-critical hover:bg-critical hover:text-white' : 'bg-success-soft text-success hover:opacity-90' }} transition-colors">
-                            {{ $machine->is_active ? 'Retire machine' : 'Activate machine' }}
-                        </button>
-                    </form>
+                        </p>
+                    </div>
                 </div>
-            @endcan
+
+                <section>
+                    <h4 class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-2">Current order</h4>
+                    @if ($current)
+                        <a href="{{ route('orders.show', $current) }}" class="block border-2 border-accent-soft rounded-xl px-3.5 py-3 hover:border-accent">
+                            <span class="flex items-center justify-between">
+                                <span class="font-mono font-bold text-accent-ink">{{ $current->order_number }}</span>
+                                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200">In wash</span>
+                            </span>
+                            <span class="block font-bold text-ink mt-1">{{ $current->customer->full_name }}</span>
+                            @if ($info['washedBy'])
+                                <span class="block text-xs text-ink-muted mt-0.5">Started by {{ $info['washedBy'] }}{{ $info['startedAt'] ? ' · '.$info['startedAt']->format('H:i') : '' }}</span>
+                            @endif
+                        </a>
+                    @else
+                        <p class="text-sm text-ink-faint">Not currently washing anything.</p>
+                    @endif
+                </section>
+
+                <section>
+                    <h4 class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-2">Recent washes</h4>
+                    @if ($history->isNotEmpty())
+                        <div class="border border-line rounded-xl overflow-hidden divide-y divide-line">
+                            @foreach ($history as $order)
+                                @php $by = $washEntry($order)?->changedBy?->name; @endphp
+                                <a href="{{ route('orders.show', $order) }}" class="flex items-center gap-3 px-3.5 py-2.5 hover:bg-surface-2">
+                                    <span class="flex-1 min-w-0">
+                                        <span class="block font-mono text-sm font-bold text-ink">{{ $order->order_number }}</span>
+                                        <span class="block text-xs text-ink-muted truncate">{{ $order->customer->full_name }}{{ $by ? ' · by '.$by : '' }}</span>
+                                    </span>
+                                    <span class="text-xs text-ink-muted whitespace-nowrap">{{ $order->created_at->diffForHumans() }}</span>
+                                </a>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="text-sm text-ink-faint">No past orders on this machine yet.</p>
+                    @endif
+                </section>
+
+                @can('catalog.manage')
+                    <section class="border-t border-line pt-4 space-y-3">
+                        <form method="POST" action="{{ route('catalog.machines.update', $machine) }}">
+                            @csrf @method('PUT')
+                            <label for="machine_rename_{{ $machine->id }}" class="block text-sm font-bold text-ink mb-1.5">Name</label>
+                            <span class="flex items-center gap-2">
+                                <input id="machine_rename_{{ $machine->id }}" type="text" name="name" value="{{ $machine->name }}" class="flex-1 min-w-0 h-10 bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent">
+                                <button type="submit" class="h-10 px-4 rounded-lg border border-line-strong text-sm font-bold text-ink hover:bg-surface-2">Rename</button>
+                            </span>
+                        </form>
+                        <form method="POST" action="{{ route('catalog.machines.toggleActive', $machine) }}">
+                            @csrf
+                            <button type="submit" class="w-full h-10 rounded-lg text-sm font-bold transition-colors {{ $machine->is_active ? 'border border-red-200 dark:border-red-900 text-critical hover:bg-critical hover:text-white' : 'bg-success text-white hover:opacity-90' }}">
+                                {{ $machine->is_active ? 'Retire machine' : 'Activate machine' }}
+                            </button>
+                        </form>
+                        <p class="text-xs text-ink-muted">A retired machine keeps its history. You can turn it back on any time.</p>
+                    </section>
+                @endcan
+            </div>
         </x-slide-panel>
     @endforeach
 </x-app-layout>

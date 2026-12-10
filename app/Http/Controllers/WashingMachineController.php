@@ -18,13 +18,19 @@ class WashingMachineController extends Controller
      * collection in the view, rather than calling currentOrder()/isBusy()
      * or the order's own status history again per machine.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
         $washingMachines = WashingMachine::with(['orders' => fn ($q) => $q->latest()->limit(9)->with('customer', 'statusHistory.changedBy')])
             ->orderBy('name')
             ->get();
 
-        return view('catalog.machines.index', compact('washingMachines'));
+        // The filter tiles: every machine is counted, the list shows one kind.
+        $stateOf = fn (WashingMachine $m) => ! $m->is_active ? 'retired' : ($m->orders->contains('status', 'wash') ? 'washing' : 'idle');
+        $counts = $washingMachines->countBy($stateOf);
+        $status = in_array($request->get('status'), ['washing', 'idle', 'retired'], true) ? $request->get('status') : null;
+        $shown = $status ? $washingMachines->filter(fn ($m) => $stateOf($m) === $status) : $washingMachines;
+
+        return view('catalog.machines.index', compact('washingMachines', 'shown', 'counts', 'status'));
     }
 
     /**
