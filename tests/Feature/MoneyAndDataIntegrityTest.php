@@ -136,13 +136,11 @@ class MoneyAndDataIntegrityTest extends TestCase
         $type = DamageType::factory()->create();
 
         $this->actingAs($mine)->get(route('orders.receipt', $order))->assertForbidden();
-        $this->actingAs($mine)->get(route('damage.create', $order))->assertForbidden();
         $this->actingAs($mine)->post(route('damage.store', $order), ['damage_type_id' => $type->id, 'item_description' => 'Shirt'])->assertForbidden();
         $this->assertSame(0, DamageRecord::count());
 
         // The assigned person can.
         $this->actingAs($theirs)->get(route('orders.receipt', $order))->assertOk();
-        $this->actingAs($theirs)->get(route('damage.create', $order))->assertOk();
     }
 
     public function test_orders_cannot_be_assigned_to_deactivated_staff(): void

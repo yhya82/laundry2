@@ -7,119 +7,35 @@
     // from its schedule (last collection date), a non-scheduled one has none.
     $editing = $subscription !== null;
     $panelName = $editing ? 'edit-subscription-'.$subscription->id : 'new-subscription';
+    $isOpen = $open ?? ($editing
+        ? (old('_editing_subscription_id') == $subscription?->id && $errors->any())
+        : (old('customer_id') == $customer->id && $errors->any()));
 @endphp
 
-<div
-    x-data="{
-        open: @js($open ?? ($editing ? (old('_editing_subscription_id') == $subscription?->id && $errors->any()) : (old('customer_id') == $customer->id && $errors->any()))),
-        packages: {{ Js::from($packages->mapWithKeys(fn ($p) => [$p->id => [
-            'collections_per_month' => $p->collections_per_month,
-            'max_clothes_per_cycle' => $p->max_clothes_per_cycle,
-        ]])) }},
-        applyDefaults(id) {
-            const pkg = this.packages[id];
-            if (pkg) {
-                this.$refs.collectionsPerMonth.value = pkg.collections_per_month;
-                this.$refs.maxClothesPerCycle.value = pkg.max_clothes_per_cycle;
-            }
-        },
-        cancel() {
-            this.open = false;
-        },
-    }"
-    x-on:open-panel.window="$event.detail === '{{ $panelName }}' && (open = true)"
-    x-on:close-panel.window="$event.detail === '{{ $panelName }}' && cancel()"
-    x-on:keydown.escape.window="cancel()"
+<x-subscription-dialog
+    :panel-name="$panelName"
+    :title="$editing ? 'Edit subscription' : 'New subscription'"
+    :customer="$customer"
+    :packages="$packages"
+    :action="$editing ? route('subscriptions.update', $subscription) : route('subscriptions.store')"
+    :method="$editing ? 'PUT' : 'POST'"
+    :open="$isOpen"
+    :chip="$editing ? 'Before first pickup' : 'Starts today'"
+    :start-label="$editing ? 'Started' : 'Starts'"
+    :starts-on="$editing ? $subscription->currentCycle()?->starts_on : now()"
+    :current-package-id="$subscription?->subscription_package_id"
+    :package-id="$subscription?->subscription_package_id"
+    :collections-per-month="$subscription?->collections_per_month"
+    :max-clothes="$subscription?->max_clothes_per_cycle"
+    :collection-type="$subscription?->collection_type ?? 'scheduled'"
+    :submit-label="$editing ? 'Save changes' : 'Create subscription'"
+    :submit-icon="$editing ? 'check' : 'plus'"
+    :paid-note="$editing"
 >
-    <div
-        x-show="open" x-cloak
-        class="fixed inset-0 bg-ink/40 backdrop-blur-sm z-40 flex items-center justify-center p-4"
-        x-transition.opacity
-        @click.self="cancel()"
-    >
-        <div
-            class="bg-surface border border-line rounded-2xl shadow-xl w-full max-w-md p-6"
-            x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0 scale-95"
-            x-transition:enter-end="opacity-100 scale-100"
-        >
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="font-semibold text-ink">{{ $editing ? 'Edit Subscription' : 'New Subscription' }}</h3>
-                <button type="button" @click="cancel()" class="text-ink-faint hover:text-ink" aria-label="Close">✕</button>
-            </div>
-
-            <form method="POST" action="{{ $editing ? route('subscriptions.update', $subscription) : route('subscriptions.store') }}" class="space-y-4">
-                @csrf
-                @if ($editing)
-                    @method('PUT')
-                    <input type="hidden" name="_editing_subscription_id" value="{{ $subscription->id }}">
-                @else
-                    <input type="hidden" name="customer_id" value="{{ $customer->id }}">
-                    <input type="hidden" name="return_to_profile" value="1">
-                @endif
-
-                <div>
-                    <x-input-label for="ns_package_{{ $panelName }}" value="Package" />
-                    <select id="ns_package_{{ $panelName }}" name="subscription_package_id" @change="applyDefaults($event.target.value)" class="block w-full bg-surface border-line-strong text-ink rounded-lg shadow-sm text-sm focus:border-accent focus:ring-accent" required>
-                        <option value="">Select a package…</option>
-                        @foreach ($packages as $package)
-                            <option value="{{ $package->id }}" @selected(old('subscription_package_id', $subscription?->subscription_package_id) == $package->id)>
-                                {{ $package->name }} — GMD {{ number_format($package->monthly_price, 2) }}/mo, {{ $package->clothes_allowance }} items
-                            </option>
-                        @endforeach
-                    </select>
-                    <x-input-error :messages="$errors->get('subscription_package_id')" class="mt-1.5" />
-                </div>
-
-                @unless ($editing)
-                    <div>
-                        <x-input-label value="Start date" />
-                        <p class="mt-1 text-sm text-ink">Today, <span class="font-mono">{{ now()->format('M d, Y') }}</span></p>
-                    </div>
-                @endunless
-
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <x-input-label for="ns_collections_per_month_{{ $panelName }}" value="Number of collections" />
-                        <x-text-input x-ref="collectionsPerMonth" id="ns_collections_per_month_{{ $panelName }}" name="collections_per_month" type="number" min="1" max="4" class="block w-full" value="{{ old('collections_per_month', $subscription?->collections_per_month) }}" required />
-                        <x-input-error :messages="$errors->get('collections_per_month')" class="mt-1.5" />
-                    </div>
-                    <div>
-                        <x-input-label for="ns_max_clothes_per_cycle_{{ $panelName }}" value="Max clothes per cycle" />
-                        <x-text-input x-ref="maxClothesPerCycle" id="ns_max_clothes_per_cycle_{{ $panelName }}" name="max_clothes_per_cycle" type="number" min="1" class="block w-full" value="{{ old('max_clothes_per_cycle', $subscription?->max_clothes_per_cycle) }}" required />
-                        <x-input-error :messages="$errors->get('max_clothes_per_cycle')" class="mt-1.5" />
-                    </div>
-                </div>
-
-                @php $defaultCollectionType = $subscription?->collection_type ?? 'scheduled'; @endphp
-                <div>
-                    <x-input-label value="Collection type" />
-                    <div class="flex gap-3 mt-1">
-                        <label class="flex-1 inline-flex items-center justify-center gap-1.5 text-sm text-ink border border-line-strong rounded-lg py-2 cursor-pointer has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink transition-colors">
-                            <input type="radio" name="collection_type" value="scheduled" @checked(old('collection_type', $defaultCollectionType) === 'scheduled') class="text-accent focus:ring-accent">
-                            Scheduled
-                        </label>
-                        <label class="flex-1 inline-flex items-center justify-center gap-1.5 text-sm text-ink border border-line-strong rounded-lg py-2 cursor-pointer has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-ink transition-colors">
-                            <input type="radio" name="collection_type" value="non_scheduled" @checked(old('collection_type', $defaultCollectionType) === 'non_scheduled') class="text-accent focus:ring-accent">
-                            Non-scheduled
-                        </label>
-                    </div>
-                    <x-input-error :messages="$errors->get('collection_type')" class="mt-1.5" />
-                </div>
-
-                <p class="text-xs text-ink-faint">
-                    @if ($editing)
-                        Changing the number of collections or collection type rebuilds this cycle's schedule from scratch, starting from {{ $subscription->currentCycle()?->starts_on?->format('M d, Y') }}.
-                    @else
-                        Starts today. The first collection is scheduled automatically.
-                    @endif
-                </p>
-
-                <div class="flex items-center gap-3">
-                    <x-primary-button>{{ $editing ? 'Save Changes' : 'Create subscription' }}</x-primary-button>
-                    <button type="button" @click="cancel()" class="text-sm text-ink-muted hover:text-ink">Cancel</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
+    @if ($editing)
+        <input type="hidden" name="_editing_subscription_id" value="{{ $subscription->id }}">
+    @else
+        <input type="hidden" name="customer_id" value="{{ $customer->id }}">
+        <input type="hidden" name="return_to_profile" value="1">
+    @endif
+</x-subscription-dialog>

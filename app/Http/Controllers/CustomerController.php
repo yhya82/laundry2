@@ -81,9 +81,10 @@ class CustomerController extends Controller
             // A subscription customer has no Subscription record yet at this
             // point -- send them to set that up first, never straight into a
             // walk-in cart, matching how subscription orders always originate
-            // from an actual collection, never ad hoc from the Terminal.
+            // from an actual collection, never ad hoc from the Terminal. The
+            // profile opens its New subscription pop-up straight away.
             return $customer->customer_type === 'subscription'
-                ? redirect()->route('subscriptions.create', ['customer' => $customer->id])
+                ? redirect()->route('customers.show', $customer)->with('open_panel', 'new-subscription')
                 : redirect()->route('orders.create', ['customer' => $customer->id]);
         }
 
@@ -236,11 +237,6 @@ class CustomerController extends Controller
             'hasOutstandingBalance',
             'owesOnWalkIn'
         ));
-    }
-
-    public function edit(Customer $customer): View
-    {
-        return view('customers.edit', compact('customer'));
     }
 
     public function update(StoreCustomerRequest $request, Customer $customer): RedirectResponse

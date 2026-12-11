@@ -4,6 +4,9 @@
     // Renew is only offered when the customer owes nothing -- renew()
     // refuses it server-side otherwise.
     $canRenew = $cycleState === 'exhausted' && $subscription && ! $hasOutstandingBalance && Auth::user()->can('subscriptions.manage');
+    $option = 'flex w-full items-center gap-3 rounded-2xl border-2 bg-surface p-3.5 text-left transition-colors';
+    $iconBox = 'flex h-11 w-11 flex-none items-center justify-center rounded-xl';
+    $chevron = '<svg class="h-[18px] w-[18px] flex-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 @endphp
 
 <div
@@ -12,37 +15,34 @@
     x-on:close-panel.window="$event.detail === 'new-order-choice' && (open = false)"
     x-on:keydown.escape.window="open = false"
 >
-    <div x-show="open" x-cloak class="fixed inset-0 bg-ink/40 backdrop-blur-sm z-40 flex items-center justify-center p-4" x-transition.opacity @click.self="open = false">
-        <div class="bg-surface border border-line rounded-2xl shadow-xl w-full max-w-sm p-6" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="font-semibold text-ink">Create Order</h3>
-                <button type="button" @click="open = false" class="text-ink-faint hover:text-ink" aria-label="Close">✕</button>
+    <div x-show="open" x-cloak class="fixed inset-0 z-40 flex items-center justify-center bg-[#0b1e3f]/50 p-4 backdrop-blur-sm" x-transition.opacity @click.self="open = false">
+        <div role="dialog" aria-modal="true" aria-label="Create order" class="w-full max-w-[440px] overflow-hidden rounded-2xl bg-surface shadow-2xl" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100">
+            <div class="flex items-center justify-between gap-3 bg-[#0b1e3f] px-5 py-4 text-white">
+                <h3 class="truncate text-base font-extrabold">New order for {{ $customer->full_name }}</h3>
+                <button type="button" @click="open = false" class="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-white/10 hover:bg-white/20" aria-label="Close">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
             </div>
-            <p class="text-sm text-ink-muted mb-4">
+
+            <div class="grid gap-2.5 px-4 py-4">
                 @if ($cycleState === 'exhausted')
-                    This customer's current subscription cycle is finished.
-                    @if (Auth::user()->can('subscriptions.manage')) Renew it, or record a separate walk-in order. @else A walk-in order can still be recorded separately. @endif
+                    <div class="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200"><span class="h-2 w-2 rounded-full bg-amber-500"></span>Cycle finished</div>
                 @else
-                    This customer has a subscription cycle running. How should this order be recorded?
+                    <div class="flex items-center gap-2 rounded-xl bg-success-soft px-3 py-2 text-[13px] font-bold text-success"><span class="h-2 w-2 rounded-full bg-success"></span>Cycle running</div>
                 @endif
-            </p>
-            <div class="space-y-2">
+
                 @if ($cycleState === 'open')
                     @if ($live)
-                        <button type="button" wire:click="useExistingSubscription" class="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line-strong text-sm font-medium text-ink hover:border-accent hover:bg-accent-soft transition-colors w-full text-left">
-                            <span class="w-8 h-8 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none"><x-nav-icon name="repeat" class="w-4 h-4" /></span>
-                            <span class="flex-1">
-                                <span class="block">Use Subscription</span>
-                                <span class="block text-xs text-ink-faint font-normal">Record against their current plan</span>
-                            </span>
+                        <button type="button" wire:click="useExistingSubscription" class="{{ $option }} border-[#0b1e3f] text-ink dark:border-accent">
+                            <span class="{{ $iconBox }} bg-success-soft text-success"><x-nav-icon name="repeat" class="h-5 w-5" /></span>
+                            <span class="flex-1 text-base font-extrabold">Use Subscription</span>
+                            {!! $chevron !!}
                         </button>
                     @else
-                        <a href="{{ route('orders.create', ['customer' => $customer->id]) }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line-strong text-sm font-medium text-ink hover:border-accent hover:bg-accent-soft transition-colors">
-                            <span class="w-8 h-8 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none"><x-nav-icon name="repeat" class="w-4 h-4" /></span>
-                            <span class="flex-1">
-                                <span class="block">Use Subscription</span>
-                                <span class="block text-xs text-ink-faint font-normal">Record against their current plan</span>
-                            </span>
+                        <a href="{{ route('orders.create', ['customer' => $customer->id]) }}" class="{{ $option }} border-[#0b1e3f] text-ink dark:border-accent">
+                            <span class="{{ $iconBox }} bg-success-soft text-success"><x-nav-icon name="repeat" class="h-5 w-5" /></span>
+                            <span class="flex-1 text-base font-extrabold">Use Subscription</span>
+                            {!! $chevron !!}
                         </a>
                     @endif
                 @elseif ($hasOutstandingBalance && Auth::user()->can('subscriptions.manage'))
@@ -53,30 +53,24 @@
                     <button type="button"
                         @if ($live) wire:click="openRenewal" @click="open = false" @else @click="open = false; $dispatch('open-panel', 'renew-cycle-choice-{{ $subscription->id }}')" @endif
                         data-renew-button
-                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line-strong text-sm font-medium text-ink hover:border-accent hover:bg-accent-soft transition-colors w-full text-left">
-                        <span class="w-8 h-8 rounded-lg bg-success-soft text-success flex items-center justify-center flex-none"><x-nav-icon name="repeat" class="w-4 h-4" /></span>
-                        <span class="flex-1">
-                            <span class="block">Renew</span>
-                            <span class="block text-xs text-ink-faint font-normal">Start a new cycle on their plan</span>
-                        </span>
+                        class="{{ $option }} border-[#0b1e3f] text-ink dark:border-accent">
+                        <span class="{{ $iconBox }} bg-success-soft text-success"><x-nav-icon name="repeat" class="h-5 w-5" /></span>
+                        <span class="flex-1 text-base font-extrabold">Renew</span>
+                        {!! $chevron !!}
                     </button>
                 @endif
 
                 @if ($live)
-                    <button type="button" wire:click="$set('forceWalkIn', true)" class="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line-strong text-sm font-medium text-ink hover:border-accent hover:bg-accent-soft transition-colors w-full text-left">
-                        <span class="w-8 h-8 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none"><x-nav-icon name="clipboard" class="w-4 h-4" /></span>
-                        <span class="flex-1">
-                            <span class="block">Walk-in Order</span>
-                            <span class="block text-xs text-ink-faint font-normal">A separate one-off order, paid on its own</span>
-                        </span>
+                    <button type="button" wire:click="$set('forceWalkIn', true)" class="{{ $option }} border-line text-ink hover:border-line-strong">
+                        <span class="{{ $iconBox }} bg-accent-soft text-accent-ink"><x-nav-icon name="clipboard" class="h-5 w-5" /></span>
+                        <span class="flex-1 text-base font-extrabold">Walk-in Order</span>
+                        <span class="text-ink-muted">{!! $chevron !!}</span>
                     </button>
                 @else
-                    <a href="{{ route('orders.create', ['customer' => $customer->id, 'mode' => 'walk_in']) }}" class="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-line-strong text-sm font-medium text-ink hover:border-accent hover:bg-accent-soft transition-colors">
-                        <span class="w-8 h-8 rounded-lg bg-accent-soft text-accent-ink flex items-center justify-center flex-none"><x-nav-icon name="clipboard" class="w-4 h-4" /></span>
-                        <span class="flex-1">
-                            <span class="block">Walk-in Order</span>
-                            <span class="block text-xs text-ink-faint font-normal">A separate one-off order, paid on its own</span>
-                        </span>
+                    <a href="{{ route('orders.create', ['customer' => $customer->id, 'mode' => 'walk_in']) }}" class="{{ $option }} border-line text-ink hover:border-line-strong">
+                        <span class="{{ $iconBox }} bg-accent-soft text-accent-ink"><x-nav-icon name="clipboard" class="h-5 w-5" /></span>
+                        <span class="flex-1 text-base font-extrabold">Walk-in Order</span>
+                        <span class="text-ink-muted">{!! $chevron !!}</span>
                     </a>
                 @endif
             </div>

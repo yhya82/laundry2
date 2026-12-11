@@ -6,7 +6,6 @@ use App\Http\Requests\StoreDamageRecordRequest;
 use App\Http\Requests\StoreDamageResolutionRequest;
 use App\Models\DamageRecord;
 use App\Models\DamageResolution;
-use App\Models\DamageType;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\NotificationDispatcher;
@@ -67,16 +66,6 @@ class DamageRecordController extends Controller
         ];
 
         return view('damage.index', compact('damageRecords', 'counts', 'status', 'sort', 'search', 'summary'));
-    }
-
-    public function create(Order $order): View
-    {
-        // Same assignment boundary as every other action on an order.
-        abort_unless($order->isAccessibleBy(auth()->user()), 403, 'This order is not assigned to you.');
-
-        $damageTypes = DamageType::orderBy('name')->get();
-
-        return view('damage.create', compact('order', 'damageTypes'));
     }
 
     public function store(StoreDamageRecordRequest $request, Order $order): RedirectResponse

@@ -204,7 +204,7 @@
                 @if ($todayRevenue !== null)
                     <div class="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow" data-revenue-tile>
                         <div class="flex items-center justify-between mb-3 gap-2">
-                            <span class="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center flex-none">
+                            <span class="w-10 h-10 rounded-xl bg-accent text-white flex items-center justify-center flex-none">
                                 <x-nav-icon name="wallet" class="w-5 h-5" />
                             </span>
                             {{-- Same period as the revenue chart: changing one changes both. --}}
@@ -224,7 +224,7 @@
                 @endif
                 @if ($activeSubs !== null)
                     <div class="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-                        <span class="w-10 h-10 rounded-xl bg-success-soft text-success flex items-center justify-center mb-3">
+                        <span class="w-10 h-10 rounded-xl bg-success text-white flex items-center justify-center mb-3">
                             <x-nav-icon name="repeat" class="w-5 h-5" />
                         </span>
                         <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-1">Active Subs</div>
@@ -233,7 +233,7 @@
                 @endif
                 @if ($pendingOrders !== null)
                     <div class="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-                        <span class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center justify-center mb-3">
+                        <span class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center mb-3">
                             <x-nav-icon name="clipboard" class="w-5 h-5" />
                         </span>
                         <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-1">Pending Orders</div>
@@ -242,7 +242,7 @@
                 @endif
                 @if ($monthExpenses !== null)
                     <div class="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-                        <span class="w-10 h-10 rounded-xl bg-critical-soft text-critical flex items-center justify-center mb-3">
+                        <span class="w-10 h-10 rounded-xl bg-critical text-white flex items-center justify-center mb-3">
                             <x-nav-icon name="receipt" class="w-5 h-5" />
                         </span>
                         <div class="font-mono text-xs uppercase tracking-wide text-ink-faint mb-1">Expenses (MTD)</div>
@@ -255,7 +255,7 @@
         @if ($damageSnapshot !== null)
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div class="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex items-center gap-3">
-                    <span class="w-10 h-10 rounded-xl bg-critical-soft text-critical flex items-center justify-center flex-none">
+                    <span class="w-10 h-10 rounded-xl bg-critical text-white flex items-center justify-center flex-none">
                         <x-nav-icon name="alert" class="w-5 h-5" />
                     </span>
                     <div>
@@ -265,7 +265,7 @@
                 </div>
 
                 <div class="bg-surface border border-line rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow flex items-center gap-3">
-                    <span class="w-10 h-10 rounded-xl bg-success-soft text-success flex items-center justify-center flex-none">
+                    <span class="w-10 h-10 rounded-xl bg-success text-white flex items-center justify-center flex-none">
                         <x-nav-icon name="alert" class="w-5 h-5" />
                     </span>
                     <div>

@@ -84,15 +84,6 @@ class SubscriptionController extends Controller
             : $query->where('status', $tile);
     }
 
-    public function create(Request $request): View
-    {
-        $eligibleCustomers = Customer::where('customer_type', 'subscription')->orderBy('full_name')->get();
-        $packages = SubscriptionPackage::where('is_active', true)->orderBy('name')->get();
-        $customerId = $request->integer('customer') ?: null;
-
-        return view('subscriptions.create', compact('eligibleCustomers', 'packages', 'customerId'));
-    }
-
     /**
      * All the rules (sign-ups setting, customer type, outstanding balance,
      * one live subscription, start today) live in SubscriptionCreationService,

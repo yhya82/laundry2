@@ -40,13 +40,6 @@ class ClothesCategoryController extends Controller
         return back()->with('status', 'Category created.');
     }
 
-    public function show(ClothesCategory $category): View
-    {
-        $category->load('clothingItems');
-
-        return view('catalog.categories.show', compact('category'));
-    }
-
     public function update(StoreClothesCategoryRequest $request, ClothesCategory $category): RedirectResponse
     {
         $category->update($request->validated());

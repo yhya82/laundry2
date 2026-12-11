@@ -22,7 +22,6 @@ dataset('laundry-forbidden-pages', [
     'payments' => '/payments',
     'revenue export' => '/reports/export/revenue',
     'new customer form' => '/customers/create',
-    'new subscription form' => '/subscriptions/create',
 ]);
 
 it('keeps Laundry staff out of management pages', function (string $url) {

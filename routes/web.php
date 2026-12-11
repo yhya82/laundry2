@@ -22,12 +22,7 @@ use App\Http\Controllers\SubscriptionPackageController;
 use App\Http\Controllers\ThemeController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WashingMachineController;
-use App\Support\NavItems;
 use Illuminate\Support\Facades\Route;
-
-// Sidebar destinations with a real controller now -- excluded from the
-// placeholder-route loop below.
-$builtRoutes = ['customers.index', 'catalog.categories', 'catalog.packages', 'catalog.machines', 'orders.index', 'subscriptions.index', 'collections.index', 'payments.index', 'damage.index', 'expenses.index', 'reports.index', 'users.index', 'settings.index', 'audit.index'];
 
 Route::get('/', function () {
     return redirect()->route('dashboard');
@@ -42,7 +37,7 @@ Route::get('/health', [HealthCheckController::class, 'index'])->name('health');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])->middleware('auth')->name('dashboard');
 
-Route::middleware('auth')->group(function () use ($builtRoutes) {
+Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
 
@@ -68,14 +63,12 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
     });
 
     Route::middleware('permission:customers.manage')->group(function () {
-        Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])->name('customers.edit');
         Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
         Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
     });
 
     Route::middleware('permission:catalog.view')->group(function () {
         Route::get('/catalog/categories', [ClothesCategoryController::class, 'index'])->name('catalog.categories');
-        Route::get('/catalog/categories/{category}', [ClothesCategoryController::class, 'show'])->name('catalog.categories.show');
         Route::get('/catalog/packages', [LaundryPackageController::class, 'index'])->name('catalog.packages');
         Route::get('/catalog/machines', [WashingMachineController::class, 'index'])->name('catalog.machines');
     });
@@ -142,7 +135,6 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
     });
 
     Route::middleware('permission:subscriptions.manage')->group(function () {
-        Route::get('/subscriptions/create', [SubscriptionController::class, 'create'])->name('subscriptions.create');
         Route::post('/subscriptions', [SubscriptionController::class, 'store'])->name('subscriptions.store');
         Route::post('/subscriptions/{subscription}/pause', [SubscriptionController::class, 'pause'])->name('subscriptions.pause');
         Route::post('/subscriptions/{subscription}/resume', [SubscriptionController::class, 'resume'])->name('subscriptions.resume');
@@ -175,7 +167,6 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
     });
 
     Route::middleware('permission:damage.report')->group(function () {
-        Route::get('/orders/{order}/damage/create', [DamageRecordController::class, 'create'])->name('damage.create');
         Route::post('/orders/{order}/damage', [DamageRecordController::class, 'store'])->name('damage.store');
     });
 
@@ -235,25 +226,6 @@ Route::middleware('auth')->group(function () use ($builtRoutes) {
         Route::get('/audit', [AuditController::class, 'index'])->name('audit.index');
         Route::get('/audit/export', [AuditController::class, 'export'])->name('audit.export');
     });
-
-    // Placeholder routes for every remaining sidebar destination. Each is
-    // permission-gated now so the sidebar and access control (Phase 02) can
-    // be verified end-to-end before the real screens (Phase 03+) exist.
-    foreach (array_merge(NavItems::all(), NavItems::adminOnly()) as $item) {
-        $targets = $item['children'] ?? [$item];
-
-        foreach ($targets as $target) {
-            if ($target['route'] === null || $target['route'] === 'dashboard' || in_array($target['route'], $builtRoutes, true)) {
-                continue;
-            }
-
-            Route::get('/'.str_replace('.', '/', $target['route']), function () use ($target) {
-                return view('placeholder', ['title' => $target['label'], 'permission' => $target['permission']]);
-            })
-                ->middleware($target['permission'] ? "permission:{$target['permission']}" : [])
-                ->name($target['route']);
-        }
-    }
 });
 
 require __DIR__.'/auth.php';

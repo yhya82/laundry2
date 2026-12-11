@@ -1099,7 +1099,7 @@
 
         @can('subscriptions.manage')
             @if ($customer->customer_type === 'subscription')
-                <x-new-subscription-modal :customer="$customer" :packages="$subscriptionPackages" />
+                <x-new-subscription-modal :customer="$customer" :packages="$subscriptionPackages" :open="session('open_panel') === 'new-subscription' ? true : null" />
             @endif
 
             @if ($editableManageableSubscription ?? null)
